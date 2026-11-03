@@ -51,12 +51,13 @@ echo "udev rule installed and re-triggered."
 
 echo
 echo "== 2/2: v4l2loopback device for gvusb2-webcam =="
-if [ ! -e "/dev/video$NR" ]; then
-    # exclusive_caps dropped 2026-11-03 — wedge-prone on this
-    # v4l2loopback version (see prompt-readme incidents)
-    modprobe v4l2loopback "video_nr=$NR" card_label="GV-USB2"
+if [ ! -e /dev/video4 ]; then
+    # native SD mode set: one labeled device per resolution (OBS lists
+    # them natively); exclusive_caps dropped 2026-11-03 — wedge-prone
+    modprobe v4l2loopback video_nr=4,5,6,7,8,9 \
+        card_label="GV-USB2 640x480,GV-USB2 720x480,GV-USB2 720x486,GV-USB2 720x576,GV-USB2 720x512,GV-USB2 720x608"
 fi
-echo "loopback device: /dev/video$NR (card label \"GV-USB2\")"
+echo "loopback devices: /dev/video4..9 — GV-USB2 native SD mode set"
 
 if [ "$ORACLE" -eq 0 ]; then
     echo

@@ -18,17 +18,20 @@ if [ -e "$DEV" ]; then
     exit 0
 fi
 
-if modprobe v4l2loopback "video_nr=$NR" "card_label=$LABEL" 2>/dev/null; then
-    :
-else
+if ! modprobe v4l2loopback video_nr=4,5,6,7,8,9 \
+    card_label="GV-USB2 640x480,GV-USB2 720x480,GV-USB2 720x486,GV-USB2 720x576,GV-USB2 720x512,GV-USB2 720x608" 2>/dev/null; then
     echo "modprobe needs root. Run:" >&2
-    echo "  sudo modprobe v4l2loopback video_nr=$NR card_label=\"$LABEL\"" >&2
+    echo "  sudo modprobe v4l2loopback video_nr=4,5,6,7,8,9 card_label=\"GV-USB2 640x480,GV-USB2 720x480,GV-USB2 720x486,GV-USB2 720x576,GV-USB2 720x512,GV-USB2 720x608"" >&2
     exit 1
 fi
 
-if [ -e "$DEV" ]; then
-    echo "created $DEV (card label \"$LABEL\")"
+ok=1
+for n in 4 5 6 7 8 9; do
+    [ -e "/dev/video$n" ] || ok=0
+done
+if [ "$ok" = 1 ]; then
+    echo "created /dev/video4..9 — GV-USB2 native SD mode set"
 else
-    echo "$DEV did not appear after modprobe" >&2
+    echo "loopback devices did not appear" >&2
     exit 1
 fi

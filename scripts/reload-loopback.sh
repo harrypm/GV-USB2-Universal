@@ -23,15 +23,24 @@ if grep -q '^v4l2loopback ' /proc/modules; then
     rmmod v4l2loopback
 fi
 
-# exclusive_caps dropped 2026-11-03: its dynamic caps flipping
-# wedged the module three times tonight on abnormal session ends
-# (v4l2loopback 5.15.216). Static caps are stable; OBS lists the
-# device either way.
-modprobe v4l2loopback "video_nr=$NR" card_label="GV-USB2"
+# Native mode set (2026-11-03): one labeled device per video standard
+# so OBS and other tools list the modes natively for selection.
+# exclusive_caps also dropped 2026-11-03: its dynamic caps flipping
+# wedged the module three times on abnormal session ends (v4l2loopback
+# 5.15.216). Static caps are stable.
+# Full native SD mode set (user-specified 2026-11-03): one labeled
+# device per resolution — OBS/consumers list the modes natively.
+modprobe v4l2loopback video_nr=4,5,6,7,8,9 \
+    card_label="GV-USB2 640x480,GV-USB2 720x480,GV-USB2 720x486,GV-USB2 720x576,GV-USB2 720x512,GV-USB2 720x608"
 
-if [ -e "/dev/video$NR" ]; then
-    echo "reloaded: /dev/video$NR (card label \"GV-USB2\")"
+ok=1
+for n in 4 5 6 7 8 9; do
+    [ -e "/dev/video$n" ] || ok=0
+done
+if [ "$ok" = 1 ]; then
+    echo "reloaded: /dev/video4..9 — GV-USB2 640x480 / 720x480 / 720x486 /"
+    echo "          720x576 / 720x512 / 720x608 (native SD mode set)"
 else
-    echo "/dev/video$NR did not appear" >&2
+    echo "loopback devices did not appear" >&2
     exit 1
 fi
