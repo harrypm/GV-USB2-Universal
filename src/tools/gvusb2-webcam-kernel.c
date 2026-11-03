@@ -61,6 +61,15 @@ static int src_open(const char *srcdev, int width, int height)
         return -1;
     }
 
+    /* set the standard on the kernel device (probe default is NTSC) */
+    {
+        v4l2_std_id std = height > 481 ? V4L2_STD_PAL_B : V4L2_STD_NTSC_M;
+        if (ioctl(g_src_fd, VIDIOC_S_STD, &std) < 0)
+            fprintf(stderr, "S_STD failed: %s (continuing)\n",
+                    strerror(errno));
+        sleep(1);  /* let the chip re-lock to the new standard */
+    }
+
     /* verify the format matches */
     memset(&fmt, 0, sizeof(fmt));
     fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
