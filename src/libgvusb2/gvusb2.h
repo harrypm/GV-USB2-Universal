@@ -90,6 +90,10 @@ int gvusb2_tw_reg_read(gvusb2_ctx *ctx, unsigned reg, uint8_t *val);
 /* Debug helper: dump all TW9910 registers to stderr (GVUSB2_DEBUG=1). */
 void gvusb2_tw_reg_dump(gvusb2_ctx *ctx, const char *when);
 
+/* Debug helper: dump all STK1150 bridge registers to stderr
+ * (GVUSB2_DEBUG=1). Write-only regs may be absent. */
+void gvusb2_bridge_reg_dump(gvusb2_ctx *ctx, const char *when);
+
 /*
  * Live-safe register write for the webcam tuning console: no streaming
  * check, so it can be applied while a stream is running and the change

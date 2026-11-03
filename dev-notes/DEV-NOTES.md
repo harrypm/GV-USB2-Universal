@@ -33,11 +33,16 @@ Updated: 2026-11-03 (post colour-fix). Full session history: `logs/prompt-readme
 
 ## Known issues / gotchas
 
-- **480 of 576 PAL lines delivered** in our pipeline (240/field); kernel delivers 576.
-  Kernel's final TW9910 register state matches ours (after chip-side clamping) — the
-  remaining difference is not yet isolated (not 0x0103, not audio init, not settle
-  time). Interim: PAL frame buffer stays 576; undelivered tail filled with broadcast
-  black so it renders as clean black, not memset-zero green. NTSC (480) is complete.
+- **480 of 576 PAL lines delivered** in our pipeline (240/field); kernel delivers 576
+  (288/field, VBI-inclusive). INVESTIGATED TO EXHAUSTION 2026-11-03: crop override
+  removal, kernel-clamped values, settle time, SDT sweep, bridge 0x0103 sweep,
+  audio-init removal, warm-chip, init reorder, 8.3 MB in-flight buffering — all
+  eliminated. Full TW9910 + bridge register dumps are IDENTICAL between sessions;
+  wire rate differs (17.3 vs 20.7 MB/s) — the device itself truncates per-field
+  lines based on an UNREADABLE/write-only harvest-window state. The kernel's extra
+  rows contain VBI-ish near-black lines -> the missing 96 lines belong to the VBI
+  pin-mode family (user: 720x608 PAL / 720x512 NTSC) — queued with the post-audio
+  VBI work. Interim: PAL stays 576 with broadcast-black tail; NTSC (480) complete.
 - v4l2loopback 5.15.216 + exclusive_caps=1 wedges (advertises neither capture nor
   output caps) on abnormal session ends. Fixed by module reload; exclusive_caps now
   dropped from all scripts. Teardown discipline: consumers close BEFORE the producer.

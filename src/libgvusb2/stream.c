@@ -274,6 +274,7 @@ int gvusb2_start_streaming(gvusb2_ctx *c, gvusb2_frame_cb cb, void *user)
     }
 
     gvusb2_tw_reg_dump(c, "after stream start");
+    gvusb2_bridge_reg_dump(c, "after stream start");
     return GVUSB2_OK;
 
 fail_hw:

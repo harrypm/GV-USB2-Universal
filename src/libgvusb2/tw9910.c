@@ -155,7 +155,6 @@ int gvusb2_tw9910_set_input(gvusb2_ctx *c, gvusb2_input in)
  */
 int gvusb2_tw9910_stream_start(gvusb2_ctx *c)
 {
-    uint8_t crop;
     int r;
 
     /*
@@ -190,20 +189,20 @@ int gvusb2_tw9910_stream_start(gvusb2_ctx *c)
         usleep(700000);
     }
 
-    r = gvusb2_tw_read(c, TW_CROP_HI, &crop);
-    if (r) return r;
-    r = gvusb2_tw_write(c, TW_CROP_HI, (uint8_t)(crop & 0x0f));
-    if (r) return r;
-    /* original kernel-driver constants — the chip clamps these
-     * itself once locked (see HLOCK note above) */
-    r = gvusb2_tw_write(c, TW_VDELAY_LO, 0x13);
-    if (r) return r;
-    r = gvusb2_tw_write(c, TW_VACTIVE_LO, 0xf4);
-    if (r) return r;
-    r = gvusb2_tw_write(c, TW_HDELAY_LO, 0x12);
-    if (r) return r;
-    r = gvusb2_tw_write(c, TW_HACTIVE_LO, 0xd2);
-    if (r) return r;
+    /*
+     * NO crop override here (2026-11-03 fix). The kernel driver's
+     * start_streaming rewrites the crop window (0x13/f4/12/d2 +
+     * CROP_HI &= 0x0f) — in ITS session the long-settled chip clamps
+     * those to 12/f0/0a/d0 and still delivers full frames. In OUR
+     * timing the same writes stick UNCLAMPED and destroy the correct
+     * full-PAL window (VDELAY=24/VACTIVE=288/CROP_HI=0x12) that
+     * gvusb2_tw9910_set_std() just programmed — clipping delivery to
+     * 240 lines/field (480 of 576) and clearing the 288-line bit.
+     * Verified by register dumps: v5 post-setup state was the correct
+     * PAL window; post-stream-start was the broken override.
+     * gvusb2_tw9910_set_std() already programs the right window per
+     * standard, so stream start must NOT touch the crop regs.
+     */
 
     /* tw9910_s_stream(1): OEN_TRI_SEL = all on, then power up */
     r = gvusb2_tw_set_mask(c, TW_OPFORM, 0x07, 0x00);

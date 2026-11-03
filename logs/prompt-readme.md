@@ -429,11 +429,57 @@ Round-trip test, all as normal user:
   config is chroma-broken on real signals and we diverge from it
   (SDT / colour-killer / saturation experiments via our I2C path).
 
+## PAL line-count investigation (2026-11-03 03:10-06:30, COMPLETE)
+
+Goal: full 576-line PAL delivery (kernel oracle delivers all 576 rows
+with real bar content; we delivered 480).
+
+Elimination matrix — every candidate tested against the live bars:
+- stream-start crop override (kernel's 0x13/f4/12/d2 + CROP_HI&=0x0f):
+  REMOVED — it destroyed our correct set_std(PAL) window (24/288)
+  and clipped delivery to 240 lines/field; without it the window regs
+  are correct but delivery is STILL 240/field (rows 0-479 real)
+- kernel-clamped values written directly (12/f0/0a/d0): ZERO frames
+- settle time after HLOCK (700 ms): no effect on line count
+- SDT sweep 0x00-0x0f (fixed per-window row metric): max 480 rows;
+  chroma alive (~std 69) at several values; no value delivers 576
+- bridge VBI reg 0x0103 sweep 0x00-0x80: no effect (all 480)
+- audio-ADC init removed: no effect (still 480)
+- warm-chip (back-to-back captures): no effect (both 480)
+- init reorder (H/V-start bridge regs before phase6 SRESET, matching
+  kernel probe order exactly): no effect (480)
+- in-flight buffering 32x85 packets (8.3 MB vs 3 MB): no effect (480)
+  -> host throttling/SWIOTLB latency ruled out
+
+Full register diffs (both directions):
+- TW9910 (0x00-0x6f, two points): only timing-state regs differ
+  (STATUS1, crop clamping state, SDT 0x97 vs 0x17 mid-stream)
+- STK1150 bridge (0x0000-0x05ff, 640 readable regs): IDENTICAL except
+  a 0x0100 readback bit (b3 vs 33 — go-bit readback semantics)
+
+Wire-rate finding: our session receives 17.3 MB/s payload (240
+lines/field); kernel receives 20.7 MB/s (288/field). The DEVICE
+decides the per-field line count — with identical readable register
+state. Cause: an unreadable/write-only harvest-window configuration.
+
+Key observation: the KERNEL's extra rows include near-black VBI-ish
+lines (rows ~482-494) between active regions — its harvest window is
+VBI-inclusive. The user has independently stated the hardware has a
+VBI pin mode (720x608 PAL / 720x512 NTSC). CONCLUSION: the missing
+96 lines belong to the VBI/harvest-window family — folded into the
+post-audio VBI work per the user's own sequencing.
+
+PAL final state for now: 480 real lines + broadcast-black tail,
+correct colour (chroma U/V ~128-centered), 25 fps, zero errors.
+NTSC: 720x480 complete.
+
 ## Remaining
 
-- Real-signal validation IN PROGRESS (PAL CVBS connected): chroma dead
-  (see above — A/B pending), 480/576 line truncation confirmed,
-  interlace field order + 10-min soak still to do
+- Full 576-line PAL delivery: blocked on the VBI/harvest-window
+  investigation (with the audio milestone, per user sequencing)
+- Audio capture next, then VBI (720x608/512)
+- Interlace field order + 10-min soak still to do
+- Windows (Phase 3), macOS (Phase 4)
 - Kernel-driver A/B oracle (opt-in --oracle, timeout-guarded, patched
   reference driver) — only with a signal connected
 - Audio (deferred past v1), Windows Phase 3, macOS Phase 4

@@ -264,17 +264,14 @@ int gvusb2_setup(gvusb2_ctx *ctx, gvusb2_standard std, gvusb2_input input)
     r = gvusb2_stk1150_init(ctx);
     if (r) return r;
 
-    /* 2. decoder: procamp defaults, phase6, ID/revision check */
-    r = gvusb2_tw9910_init(ctx);
-    if (r) return r;
-
-    /* 3. bridge: "always double word" (kernel driver does this after
-     *    the tw9910 comes up) */
-    r = gvusb2_reg_set_mask(ctx, 0x05f0, 0x08, 0x08);
-    if (r) return r;
-
-    /* 4. bridge crop defaults — kernel driver's custom controls
-     *    (Vertical Start = 2, Horizontal Start = 4) applied at probe */
+    /*
+     * 2. bridge H/V-start crop regs — REORDERED 2026-11-03 to match
+     *    the kernel probe exactly: the kernel's ctrl_handler_setup
+     *    writes these BEFORE phase6 (which ends in the TW9910 SRESET
+     *    and reconfigures bridge regs 0x0018/0x0300). We previously
+     *    wrote them after phase6/0x05f0; the bridge harvest window
+     *    may latch differently across the reset boundary.
+     */
     r = gvusb2_reg_write(ctx, 0x0112, 0x02);
     if (r) return r;
     r = gvusb2_reg_write(ctx, 0x0113, 0x00);
@@ -290,6 +287,15 @@ int gvusb2_setup(gvusb2_ctx *ctx, gvusb2_standard std, gvusb2_input input)
     r = gvusb2_reg_write(ctx, 0x0114, 0xa4);
     if (r) return r;
     r = gvusb2_reg_write(ctx, 0x0115, 0x05);
+    if (r) return r;
+
+    /* 3. decoder: procamp defaults, phase6 (SRESET), ID/revision */
+    r = gvusb2_tw9910_init(ctx);
+    if (r) return r;
+
+    /* 4. bridge: "always double word" (kernel does this right after
+     *    the tw9910 subdev + phase6, still inside v4l2_register) */
+    r = gvusb2_reg_set_mask(ctx, 0x05f0, 0x08, 0x08);
     if (r) return r;
 
     /* 5. standard + input */
@@ -312,6 +318,7 @@ int gvusb2_setup(gvusb2_ctx *ctx, gvusb2_standard std, gvusb2_input input)
     }
 
     gvusb2_tw_reg_dump(ctx, "after setup");
+    gvusb2_bridge_reg_dump(ctx, "after setup");
     return GVUSB2_OK;
 }
 
@@ -411,6 +418,20 @@ void gvusb2_tw_reg_dump(gvusb2_ctx *ctx, const char *when)
     for (reg = 0x00; reg <= 0x6f; reg++) {
         if (gvusb2_tw_reg_read(ctx, (unsigned)reg, &v) == 0)
             fprintf(stderr, "gvusb2 tw[%02x]=%02x\n", reg, v);
+    }
+}
+
+void gvusb2_bridge_reg_dump(gvusb2_ctx *ctx, const char *when)
+{
+    uint8_t v;
+    int reg;
+
+    if (!getenv("GVUSB2_DEBUG"))
+        return;
+    fprintf(stderr, "gvusb2: STK1150 bridge regs %s:\n", when);
+    for (reg = 0x0000; reg <= 0x05ff; reg++) {
+        if (gvusb2_bridge_reg_read(ctx, (unsigned)reg, &v) == 0)
+            fprintf(stderr, "gvusb2 br[%04x]=%02x\n", reg, v);
     }
 }
 

@@ -27,8 +27,10 @@ struct acc {
     double colsum[8];
     double csum, csq;
     unsigned long long samples, frames;
-    int rows_content;
+    int row_content[576];   /* per-scanline content hit count */
 };
+
+static struct acc g_acc;
 
 static void acc_cb(uint8_t *frame, size_t len, void *user)
 {
@@ -36,6 +38,8 @@ static void acc_cb(uint8_t *frame, size_t len, void *user)
     int r, c;
 
     (void)len;
+    /* real-content test: Y at odd offsets (UYVY); count a row as
+     * content if its Y mean exceeds the broadcast-black fill (16) */
     for (r = 0; r < 576; r++) {
         const uint8_t *line = frame + (size_t)r * W * 2;
         double rowsum = 0.0;
@@ -48,10 +52,10 @@ static void acc_cb(uint8_t *frame, size_t len, void *user)
             a->csum += ch;
             a->csq += ch * ch;
             a->samples++;
-            rowsum += line[c * 2];
+            rowsum += line[c * 2 + 1];   /* UYVY luma */
         }
-        if (rowsum > W)          /* row luma mean > 1 */
-            a->rows_content++;
+        if (rowsum > W * 24)      /* Y mean > 24 = real video */
+            a->row_content[r]++;
     }
     a->frames++;
 }
@@ -70,6 +74,7 @@ int main(void)
     int r;
     int sdt;
     int best = -1;
+    int best_rows = 0;
     double best_cstd = 0.0;
 
     signal(SIGINT, on_sig);
@@ -111,13 +116,13 @@ int main(void)
            "------\n");
 
     for (sdt = 0x00; sdt <= 0x0f && !g_stop; sdt++) {
-        struct acc a;
         double seg[8], mn = 1e9, mx = -1e9, cmean, cvar, cstd;
         unsigned long long per_seg;
+        int rows = 0;
         time_t t0;
-        int s;
+        int s, rr;
 
-        memset(&a, 0, sizeof(a));
+        memset(&g_acc, 0, sizeof(g_acc));
 
         r = gvusb2_tw_reg_write(ctx, 0x1c, (unsigned)sdt);
         if (r) {
@@ -125,7 +130,7 @@ int main(void)
             continue;
         }
 
-        r = gvusb2_start_streaming(ctx, acc_cb, &a);
+        r = gvusb2_start_streaming(ctx, acc_cb, &g_acc);
         if (r) {
             fprintf(stderr, "streaming failed for SDT 0x%02x: %s\n",
                     sdt, gvusb2_last_error(ctx));
@@ -136,42 +141,45 @@ int main(void)
             usleep(100000);
         gvusb2_stop_streaming(ctx);
 
-        if (a.frames == 0 || a.samples == 0) {
+        if (g_acc.frames == 0 || g_acc.samples == 0) {
             printf("0x%02x       (no frames)\n", sdt);
             continue;
         }
-        per_seg = a.samples / 8;
+        per_seg = g_acc.samples / 8;
         for (s = 0; s < 8; s++) {
-            seg[s] = a.colsum[s] / (double)per_seg;
+            seg[s] = g_acc.colsum[s] / (double)per_seg;
             if (seg[s] < mn) mn = seg[s];
             if (seg[s] > mx) mx = seg[s];
         }
-        cmean = a.csum / (double)a.samples;
-        cvar = a.csq / (double)a.samples - cmean * cmean;
+        cmean = g_acc.csum / (double)g_acc.samples;
+        cvar = g_acc.csq / (double)g_acc.samples - cmean * cmean;
         cstd = (cvar > 0) ? sqrt(cvar) : 0;
+        for (rr = 0; rr < 576; rr++)
+            if (g_acc.row_content[rr])
+                rows++;
 
         printf("0x%02x      %8.1f %8.1f %8.1f %8d %8llu\n",
-               sdt, cmean, cstd, mx - mn, a.rows_content,
-               (unsigned long long)a.frames);
+               sdt, cmean, cstd, mx - mn, rows,
+               (unsigned long long)g_acc.frames);
 
-        if (a.frames > 10 && cstd > best_cstd) {
-            best_cstd = cstd;
+        if (g_acc.frames > 10 && rows > best_rows) {
+            best_rows = rows;
             best = sdt;
         }
+        if (g_acc.frames > 10 && cstd > best_cstd)
+            best_cstd = cstd;
     }
 
-    printf("------------------------------------------------------------"
-           "------\n");
+    printf("------------------------------------------------------------\n");
     if (best < 0) {
-        printf("VERDICT: no SDT value woke the chroma up.\n");
+        printf("VERDICT: no frames.\n");
     } else {
-        printf("VERDICT: best SDT = 0x%02x (chroma std %.1f", best,
-               best_cstd);
-        if (best_cstd > 15)
-            printf(" — CHROMA ALIVE: that is the PAL standard value");
+        printf("VERDICT: best SDT = 0x%02x -> %d of 576 rows "
+               "(chroma std %.1f)\n", best, best_rows, best_cstd);
+        if (best_rows >= 570)
+            printf("  -> FULL PAL frame: adopt this SDT for PAL\n");
         else
-            printf(" — still dead-ish, needs more digging");
-        printf(")\n");
+            printf("  -> partial frame; compare rows per value above\n");
     }
 
     gvusb2_close(ctx);
