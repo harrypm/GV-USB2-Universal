@@ -1,0 +1,111 @@
+# GV-USB2-Universal
+
+Cross-platform (Linux / Windows / macOS) open-source driver for the **I-O DATA GV-USB2**
+analog video capture device, exposing it as a **normal system webcam** on each OS, plus a
+raw capture CLI.
+
+> **Status: Linux working on real video — PAL EBU bars captured with correct
+> colour (user-verified 1:1 against the kernel reference), 25 fps, zero errors.**
+> `libgvusb2` + `gvusb2-capture` + `gvusb2-webcam` + a diagnostic toolset are
+> functional; byte order verified UYVY; kernel-driver A/B oracle completed with
+> full register diff. Known limitation: PAL delivers 480 of 576 lines (tail filled
+> black); NTSC 720x480 is complete. Audio capture is the next milestone, then VBI
+> (720x608/512). See [docs/PLAN.md](docs/PLAN.md) and
+> [dev-notes/DEV-NOTES.md](dev-notes/DEV-NOTES.md).
+
+## The device
+
+- USB ID: `04bb:0532` (I-O DATA "GV-USB2", vendor-class device — **not** USB Video Class,
+  so it needs a driver to appear as a camera anywhere)
+- Silicon: STK1150 USB bridge (register-compatible with the STK1160; no public datasheet
+  for the STK1150) + Toshiba TW9910 NTSC/PAL video decoder at I2C address `0x44`
+- Video output: 8-bit YUV 4:2:2 (YUYV / YUY2), 720x480 @ 29.97 fps (NTSC) or 720x576 @
+  25 fps (PAL — works in practice and in existing drivers despite the official spec
+  listing NTSC only), interlaced (480i / 576i)
+- Audio output: raw S16LE, 48 kHz stereo, on a second isochronous USB endpoint
+- Inputs: composite + S-Video, stereo RCA line-in
+- Bandwidth: high-bandwidth isochronous (~21 MB/s) — plug into a hi-speed root port,
+  not a hub
+
+## Why this project
+
+- **Windows**: only the official I-O DATA driver exists. WDM kernel driver + DirectShow
+  filters, Japanese-only installer gated behind the device serial number, last updated
+  2022, with known problems (HVCI/memory-integrity conflicts, audio screeching after
+  some Windows updates, 25/29.97 fps presets missing in driver >= 1.12).
+- **Linux**: only an unmaintained 2019 out-of-tree kernel driver
+  (Isaac-Lozano/GV-USB2-Driver). No mainline kernel driver exists in any kernel version
+  up to 7.1. A Rust kernel RFC (July 2026) is audio-only and unmerged.
+- **macOS**: nothing at all. Community requests have been open since 2021
+  (Isaac-Lozano issue #8); users are stuck with unstable VM passthrough workarounds.
+
+## Planned architecture
+
+One userspace core, per-OS camera sinks, no kernel drivers required:
+
+```
+                +--------------------+
+                |     libgvusb2      |   C11, libusb-1.0, C ABI
+                |   (capture core)   |   04bb:0532, STK1150 + TW9910,
+                +----------+---------+   isochronous video, YUYV frames
+                           |
+         +-----------------+------------------+
+         |                 |                  |
+    Linux sink        Windows sink        macOS sink
+    v4l2loopback      DirectShow          CMIO Camera
+    writer (YUYV)     virtual camera      Extension (source +
+         |            (softcam, YUY2)     sink streams)
+         |                 |                  |
+    /dev/videoN       "GV-USB2" camera    "GV-USB2" camera
+    (any V4L2 app)    (OBS/Zoom/etc.)     (QuickTime/Zoom/etc.)
+
+    gvusb2-webcam — one CLI per OS driving the core + local sink
+```
+
+Rationale and alternatives are documented in [docs/PLAN.md](docs/PLAN.md).
+
+## Repository layout
+
+- `docs/PLAN.md` — full implementation plan, phases, acceptance criteria, risks
+- `docs/research/existing-drivers.md` — every existing driver/software option found,
+  with links and known issues
+- `docs/hardware/usb-protocol-notes.md` — the extracted, source-verified USB protocol
+  (control transfers, register map, I2C block, endpoint/framing details)
+- `logs/prompt-readme.md` — full session log: all inputs, commands, outputs, decisions
+- `dev-notes/DEV-NOTES.md` — current state, verified findings, gotchas, next steps
+
+## Roadmap summary
+
+- Phase 0 (done): research, repo, docs
+- Phase 1: Linux protocol bring-up (userspace capture core, validated against the
+  Isaac-Lozano kernel driver as reference oracle)
+- Phase 2: Linux webcam via v4l2loopback
+- Phase 3: Windows webcam via WinUSB + DirectShow virtual camera
+- Phase 4: macOS webcam via CMIO Camera Extension
+- Phase 5: packaging, CI, optional deinterlace/scale, audio
+
+## Hardware validation setup
+
+Real-hardware validation (per project rules — no "works on my machine" claims) requires:
+
+- A GV-USB2 plugged into a **USB 2.0 hi-speed root port** (not a hub)
+- A real analog signal source: VCR, games console, or test-pattern generator
+  (composite or S-Video), NTSC or PAL per the standard under test
+- First host: the Linux Mint 5.15 machine used for this research (device confirmed
+  attached via `lsusb`)
+
+## License (proposed — confirm before first code release)
+
+Dual-licensed under **BSD 3-Clause OR GPL-2.0-only**, mirroring
+[Isaac-Lozano/GV-USB2-Driver](https://github.com/Isaac-Lozano/GV-USB2-Driver), from which
+this project's device protocol documentation derives. See [LICENSE](LICENSE).
+
+## Acknowledgments
+
+- **Isaac Lozano** — the 2019 Linux kernel driver whose source provided the complete,
+  verified device protocol used by this project
+- **tshino** — [softcam](https://github.com/tshino/softcam), the MIT-licensed DirectShow
+  virtual camera library planned for the Windows sink
+- The GV-USB2 user community (aaproductions.net, iotku guide, VideoHelp forum members)
+  who documented the official Windows driver's behavior and quirks
+- **Colin Braun** — ongoing (2026) Rust kernel driver RFC work for this device

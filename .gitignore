@@ -1,0 +1,45 @@
+# Build artifacts
+build/
+dist/
+out/
+target/
+*.o
+*.ko
+*.so
+*.dll
+*.dylib
+*.exe
+*.a
+*.lib
+
+# Raw capture dumps (large media files — never commit)
+*.yuv
+*.raw
+*.pcm
+*.uyvy
+captures/
+
+# Logs
+*.log
+
+# Reference driver clone (fetched via scripts; not part of our source)
+reference/
+
+# IDE / editor / OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+
+# Linux out-of-tree kernel module build byproducts (reference driver builds)
+*.mod
+*.mod.c
+*.cmd
+.tmp_versions/
+Module.symvers
+modules.order
+.cache/
+
+# Rust (if bindings are added later)
+**/*.rs.bk

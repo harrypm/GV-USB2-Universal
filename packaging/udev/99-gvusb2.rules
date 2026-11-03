@@ -1,0 +1,10 @@
+# GV-USB2-Universal — userspace access to the I-O DATA GV-USB2 (04bb:0532)
+#
+# Install (root):
+#   sudo cp packaging/udev/99-gvusb2.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules
+#   sudo udevadm trigger --subsystem-match=usb --action=add
+#
+# (scripts/linux-bringup.sh does all of this in one shot)
+
+SUBSYSTEM=="usb", ATTRS{idVendor}=="04bb", ATTRS{idProduct}=="0532", MODE="0660", GROUP="plugdev"
