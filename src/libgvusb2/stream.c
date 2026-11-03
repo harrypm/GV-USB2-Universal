@@ -106,6 +106,9 @@ static void process_packet(gvusb2_ctx *c, const uint8_t *buf, int len)
     if (buf[0] & 0x80) {
         /* status packet */
         c->counter = (c->counter + 1) % 64;
+        pthread_mutex_lock(&c->lock);
+        c->stats.status_pkts++;
+        pthread_mutex_unlock(&c->lock);
         status_packet(c, buf[0]);
     } else {
         /* data packet: 4-byte header, mod-64 rolling counter in [1] */
@@ -115,6 +118,10 @@ static void process_packet(gvusb2_ctx *c, const uint8_t *buf, int len)
             pthread_mutex_unlock(&c->lock);
         }
         c->counter = (buf[1] + 1) % 64;
+
+        pthread_mutex_lock(&c->lock);
+        c->stats.data_bytes += (uint64_t)(len - 4);
+        pthread_mutex_unlock(&c->lock);
 
         if (c->f_active)
             copy_video(c, buf + 4, len - 4);

@@ -49,6 +49,8 @@ typedef struct {
     uint64_t overflows;   /* frame-buffer overflow events */
     uint64_t iso_errors;  /* iso packets completed with an error status */
     uint64_t urb_errors;  /* transfers failed at URB level */
+    uint64_t data_bytes;  /* total video payload bytes received on the wire */
+    uint64_t status_pkts; /* total status packets received */
 } gvusb2_stats;
 
 /*

@@ -23,8 +23,10 @@ LIB_SRCS = src/libgvusb2/core.c src/libgvusb2/reg.c src/libgvusb2/i2c.c \
 LIB_OBJS = $(LIB_SRCS:.c=.o)
 LIB_HDRS = src/libgvusb2/gvusb2.h src/libgvusb2/internal.h
 
-TOOLS = gvusb2-capture gvusb2-webcam gvusb2-mux-scan gvusb2-sdt-scan \
-         gvusb2-chroma-sweep gvusb2-tune gvusb2-vbi-sweep
+TOOLS = gvusb2-capture gvusb2-webcam gvusb2-webcam-kernel gvusb2-mux-scan \
+         gvusb2-sdt-scan gvusb2-chroma-sweep gvusb2-tune gvusb2-vbi-sweep \
+         gvusb2-sdt-watch gvusb2-kernel-state gvusb2-std-transition \
+         gvusb2-wire-rate
 
 all: $(TOOLS)
 
@@ -52,7 +54,25 @@ gvusb2-tune: src/tools/gvusb2-tune.o libgvusb2.a
 gvusb2-vbi-sweep: src/tools/gvusb2-vbi-sweep.o libgvusb2.a
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
+gvusb2-sdt-watch: src/tools/gvusb2-sdt-watch.o libgvusb2.a
+	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
+
+gvusb2-kernel-state: src/tools/gvusb2-kernel-state.o libgvusb2.a
+	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
+
+gvusb2-std-transition: src/tools/gvusb2-std-transition.o libgvusb2.a
+	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
+
+gvusb2-wire-rate: src/tools/gvusb2-wire-rate.o libgvusb2.a
+	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
+
+gvusb2-webcam-kernel: src/tools/gvusb2-webcam-kernel.o libgvusb2.a
+	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
+
 src/libgvusb2/%.o: src/libgvusb2/%.c $(LIB_HDRS)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+src/tools/gvusb2-webcam-kernel.o: src/tools/gvusb2-webcam-kernel.c src/tools/webcam-shared.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 src/tools/%.o: src/tools/%.c src/libgvusb2/gvusb2.h
