@@ -3,6 +3,13 @@ build/
 dist/
 out/
 target/
+gvusb2-capture
+gvusb2-webcam
+gvusb2-tune
+gvusb2-mux-scan
+gvusb2-sdt-scan
+gvusb2-chroma-sweep
+gvusb2-vbi-sweep
 *.o
 *.ko
 *.so

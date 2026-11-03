@@ -222,8 +222,23 @@ int gvusb2_start_streaming(gvusb2_ctx *c, gvusb2_frame_cb cb, void *user)
     c->cb = cb;
     c->cb_user = user;
 
-    /* fresh assembler + stats */
-    memset(c->frame, 0, c->frame_len);
+    /*
+     * Fresh assembler + stats. Fill the frame with UYVY broadcast
+     * black (U=0x80, Y=0x10, V=0x80, Y=0x10) instead of memset(0):
+     * PAL currently delivers 480 of 576 lines (see dev notes) and the
+     * undelivered tail must render as clean black — memset-zero is
+     * U=V=0 which renders as saturated GREEN. NTSC (480) is fully
+     * delivered so the fill never shows.
+     */
+    {
+        size_t i;
+        for (i = 0; i + 3 < c->frame_len; i += 4) {
+            c->frame[i]     = 0x80;   /* U */
+            c->frame[i + 1] = 0x10;   /* Y */
+            c->frame[i + 2] = 0x80;   /* V */
+            c->frame[i + 3] = 0x10;   /* Y */
+        }
+    }
     c->f_pos = 0;
     c->f_line = 0;
     c->f_field = 0;
