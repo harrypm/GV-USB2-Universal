@@ -26,7 +26,7 @@ LIB_HDRS = src/libgvusb2/gvusb2.h src/libgvusb2/internal.h
 TOOLS = gvusb2-capture gvusb2-webcam gvusb2-webcam-kernel gvusb2-mux-scan \
          gvusb2-sdt-scan gvusb2-chroma-sweep gvusb2-tune gvusb2-vbi-sweep \
          gvusb2-sdt-watch gvusb2-kernel-state gvusb2-std-transition \
-         gvusb2-wire-rate
+         gvusb2-wire-rate gvusb2-kattach gvusb2-line-test
 
 all: $(TOOLS)
 
@@ -64,6 +64,13 @@ gvusb2-std-transition: src/tools/gvusb2-std-transition.o libgvusb2.a
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
 gvusb2-wire-rate: src/tools/gvusb2-wire-rate.o libgvusb2.a
+	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
+
+
+gvusb2-kattach: src/tools/gvusb2-kattach.o
+	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
+
+gvusb2-line-test: src/tools/gvusb2-line-test.o libgvusb2.a
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
 gvusb2-webcam-kernel: src/tools/gvusb2-webcam-kernel.o libgvusb2.a

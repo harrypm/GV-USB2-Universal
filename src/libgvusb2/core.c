@@ -197,6 +197,28 @@ int gvusb2_open(gvusb2_ctx **out)
         goto fail_release;
     }
 
+    /*
+     * A/B 2026-11-03: the kernel sound driver (gvusb2-snd) runs
+     * usb_set_interface(2, 1) at probe — the audio isochronous
+     * altsetting — and leaves it selected even when its ALSA bind
+     * fails. Our userspace session never touched interface 2.
+     * GVUSB2_AUDIO_ALT=1 replicates that.
+     */
+    if (getenv("GVUSB2_AUDIO_ALT") && c->audio_if >= 0) {
+        int ar = libusb_kernel_driver_active(c->dh, c->audio_if);
+        if (ar == 1)
+            libusb_detach_kernel_driver(c->dh, c->audio_if);
+        ar = libusb_claim_interface(c->dh, c->audio_if);
+        if (ar == 0) {
+            ar = libusb_set_interface_alt_setting(c->dh, c->audio_if,
+                                                  (int)c->audio_alt);
+            c->audio_claimed = 1;
+        }
+        if (getenv("GVUSB2_DEBUG") || ar)
+            fprintf(stderr, "gvusb2: audio interface %d alt %d: %s\n",
+                    c->audio_if, c->audio_alt, libusb_error_name(ar));
+    }
+
     *out = c;
     return GVUSB2_OK;
 
@@ -215,6 +237,10 @@ void gvusb2_close(gvusb2_ctx *ctx)
     if (!ctx)
         return;
     gvusb2_stop_streaming(ctx);
+    if (ctx->audio_claimed) {
+        libusb_set_interface_alt_setting(ctx->dh, ctx->audio_if, 0);
+        libusb_release_interface(ctx->dh, ctx->audio_if);
+    }
     libusb_release_interface(ctx->dh, ctx->video_if);
     libusb_close(ctx->dh);
     libusb_exit(ctx->usb);

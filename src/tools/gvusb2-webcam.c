@@ -533,9 +533,6 @@ int main(int argc, char **argv)
         fprintf(stderr, "  note: %s needs the VBI window — extra lines "
                         "carry black until the VBI work lands\n",
                 g_mode->name);
-    if (g_mode->h == 576)
-        fprintf(stderr, "  note: PAL currently delivers 480 of 576 live "
-                        "lines (tail black) — full delivery with VBI\n");
 
     t_start = t_last_report = time(NULL);
 

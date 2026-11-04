@@ -1,16 +1,36 @@
 # GV-USB2-Universal — dev notes
 
-Updated: 2026-11-03 (post colour-fix). Full session history: `logs/prompt-readme.md`.
+Updated: 2026-11-04 ("state functioning" restore point — NOT production ready).
+Full session history: `logs/prompt-readme.md`.
 
 ## Current state (Linux)
 
-- `libgvusb2` (C11/libusb-1.0) + `gvusb2-capture` + `gvusb2-webcam` working on real
-  hardware: PAL EBU 75% bars via CVBS capture with **correct colour** (user-verified
-  against kernel reference, 1:1), 25 fps, zero desyncs/overflows/iso/urb errors.
-- Kernel-driver A/B oracle completed (patched reference module: 16x64-packet URBs +
-  bounded I2C busy-wait + register dumps). Register diff vs our port performed.
-- Diagnostic tools: `gvusb2-mux-scan`, `gvusb2-sdt-scan`, `gvusb2-chroma-sweep`,
-  `gvusb2-tune` (live console), `gvusb2-vbi-sweep`.
+- **STATE FUNCTIONING**: PAL capture pipeline runs end to end — user sees live
+  colour bars at 720x576 @ 25 fps on the native V4L2 device (/dev/video2, reports
+  PAL/UYVY/720x576) and via the userspace lib. Colour verified against source.
+- **NOT production ready**: PAL wire delivers 480.7 of 576 lines/frame (kernel
+  path tail rows are all-zero = GREEN bar; userspace path pre-fills broadcast
+  black = black bar). Full 576-line delivery unresolved tonight.
+- Native kernel driver (reference clone, patched): default standard PAL_B,
+  mask-based resolution (any 625/50 = 720x576), stream-start crop = proven
+  sequence (13/f4/12/d2 + 07&=0x0f), isoc debug counters (urbs/pkts/data/status/
+  frames/ovf/bytes) with per-frame dmesg print + 100-URB heartbeat.
+- Kernel iso path intermittently delivers ZERO URB completions (seen all evening
+  after the 15:16 boot's userspace/kernel interleaving; cold-boot kernel capture
+  streams at 480 lines). Userspace on identical device state streams perfectly.
+  Root cause NOT identified — needs usbmon-level capture next.
+- DEVICE WEDGE PATTERN (user session lockups): the probe's 750-register dump
+  wedges the bridge control path (reads fail -110 from reg ~0x048f up) when the
+  device has been iso-streaming recently. Two occurrences (22:18, 23:09).
+  Recovery: physical power cycle; `gvusb2-kattach --reset` revived it once.
+  RULE: kill consumers by PID, reset via kattach, THEN reload the module.
+- New tools: `gvusb2-line-test` (PAL-only live register phases + lines/frame +
+  PNG snapshots), `gvusb2-kattach` (hand device back to kernel driver / port
+  reset, no root).
+- Userspace lib: `GVUSB2_AUDIO_ALT=1` hook replicates the kernel sound driver's
+  interface-2 altsetting select — A/B tested, NO effect on line delivery.
+- SDT register 0x1c bit7 (0x97 in kernel sessions) is READ-ONLY status, not a
+  control (write-tested).
 
 ## Verified findings (hard data)
 

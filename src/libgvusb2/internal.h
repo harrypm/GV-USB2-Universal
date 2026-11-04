@@ -37,8 +37,9 @@ struct gvusb2_ctx {
     libusb_device_handle *dh;
     int                   video_if;      /* discovered via descriptors */
     int                   video_alt;
-    int                   audio_if;      /* discovered, unused in v1 */
+    int                   audio_if;      /* discovered via descriptors */
     int                   audio_alt;
+    int                   audio_claimed; /* interface 2 claimed + alt set */
 
     int                   width, height, fps;
     gvusb2_standard       std;

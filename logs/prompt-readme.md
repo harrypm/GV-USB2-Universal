@@ -484,3 +484,38 @@ NTSC: 720x480 complete.
   reference driver) — only with a signal connected
 - Audio (deferred past v1), Windows Phase 3, macOS Phase 4
 - Optional: no-signal slate for gvusb2-webcam (see above)
+
+## Session — 2026-11-03 16:31Z — feed restart after reboot
+- Found: kernel driver (gvusb2_video/gvusb2_sound) re-bound after reboot; stale 6-min-old userspace pipeline (PIDs 82806-82808) fighting it for the device — feed dead.
+- Killed stale pipeline; library self-detaches kernel video driver at open (core.c:165-178), no root needed.
+- Relaunched detached: `./gvusb2-capture --pal --input composite - | DISPLAY=:0 ffplay -hide_banner -fflags nobuffer -f rawvideo -pixel_format uyvy422 -video_size 720x576 -framerate 25 -vf yadif,scale=768:576 -` (log: /tmp/gvusb2-feed.log)
+- Verified from log: 720x576 @ 25 fps, frames incrementing, desyncs=0 overflows=0 iso_err=0 urb_err=0. User visual confirmation pending.
+
+## Session — 2026-11-03/04 (evening) — kernel-path zero-frames investigation
+Hard facts established:
+1. PAL mode profile is now correct in the native driver: default standard PAL_B,
+   mask-based resolution (any 625/50 variant = 720x576 UYVY, sizeimage 829440),
+   stream-start crop = the proven sequence (07&=0x0f, 08=13, 09=f4, 0a=12, 0b=d2).
+   v4l2-ctl confirms "PAL, 720/576, UYVY" on /dev/video2.
+2. Userspace lib on the same device: 720x576 @ 25 fps, zero errors, streamed for
+   hours (279-frame proof capture after the 22:24 reset). Wire = 480.7 lines/frame.
+3. Kernel iso path: URBs submit cleanly (16x64 SWIOTLB patch confirmed present in
+   gvusb2.h — earlier "patch lost" claim was WRONG), altsetting 5 verified via
+   sysfs, yet ZERO URB completions, zero counters, zero bytes in every attempt
+   tonight. Instrumented driver (dbg counters: urbs/pkts/data/status/frames/ovf,
+   heartbeat every 100 URBs) built 17:40 — counters never printed.
+4. SDT 0x1c bit7 (0x97) is READ-ONLY status — write-tested, does not stick,
+   delivery unchanged. Not a control.
+5. DEVICE WEDGE PATTERN: every module (re)probe's 750-register dump after the
+   device has been iso-streaming wedges the bridge control path (reads -110 from
+   reg ~0x048f up; processes then hang in D-state ioctls = session lockups).
+   Happened 22:18 and 23:09. Cold-boot probe (15:19) and kattach-reset probe
+   (22:24) were clean. libusb_reset_device (kattach --reset) revived the device
+   at 22:24; userspace then streamed perfectly.
+6. The 23:09 wedge occurred with NO userspace session active — not an
+   "insmod while streaming" issue. The probe dump itself is the trigger.
+Pending: physical power-cycle (unplug/replug) of the stick, then instrumented
+kernel capture + counters, then userspace A/B — all detached, no pattern kills
+(PID-tracked only). Files: tools/gvusb2-line-test.c (PAL-only live experiment
+runner), tools/gvusb2-kattach.c (driver re-attach / port reset), driver counters
+in reference/gvusb2-kernel (gvusb2-vid.{c,h}).

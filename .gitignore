@@ -10,6 +10,12 @@ gvusb2-mux-scan
 gvusb2-sdt-scan
 gvusb2-chroma-sweep
 gvusb2-vbi-sweep
+gvusb2-kernel-state
+gvusb2-sdt-watch
+gvusb2-std-transition
+gvusb2-wire-rate
+gvusb2-kattach
+gvusb2-line-test
 *.o
 *.ko
 *.so
@@ -28,6 +34,7 @@ captures/
 
 # Logs
 *.log
+*.zip
 
 # Reference driver clone (fetched via scripts; not part of our source)
 reference/
