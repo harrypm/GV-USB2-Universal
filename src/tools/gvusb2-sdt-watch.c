@@ -58,7 +58,6 @@ int main(void)
     gvusb2_ctx *ctx = NULL;
     uint8_t sdt;
     int r;
-    int i;
     time_t t0;
     int rows_before = 0, rows_after = 0;
     int rr;

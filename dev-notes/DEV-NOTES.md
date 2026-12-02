@@ -1,6 +1,7 @@
 # GV-USB2-Universal — dev notes
 
-Updated: 2026-11-04 ("state functioning" restore point — NOT production ready).
+Updated: 2026-12-02 (cleanup pass on top of the 2026-11-04 "state functioning"
+restore point — still NOT production ready).
 Full session history: `logs/prompt-readme.md`.
 
 ## Current state (Linux)
@@ -31,6 +32,33 @@ Full session history: `logs/prompt-readme.md`.
   interface-2 altsetting select — A/B tested, NO effect on line delivery.
 - SDT register 0x1c bit7 (0x97 in kernel sessions) is READ-ONLY status, not a
   control (write-tested).
+
+## Cleanup pass (2026-12-02)
+
+- libgvusb2: libusb error codes from open() are now mapped to GVUSB2_ERR_*
+  (previously leaked raw negative libusb codes); stats are batched per
+  transfer instead of 3 mutex round-trips per iso packet; transfers that
+  fail transiently are resubmitted (previously one bad URB was retired for
+  good, shrinking the in-flight pool); GVUSB2_DEBUG read once at open.
+  Re-verified on hardware: PAL 25 fps, 0 desyncs/errors, identical output
+  to the previous build (A/B).
+- gvusb2-webcam now uses webcam-shared.h (was a ~200-line copy).
+  Fixes: `-s/--pal/--ntsc` were silently ignored (mode always won);
+  `--sink loopback` could not override akvcam auto-detect; spurious
+  "adjusted format" warning on every akvcam start; `munmap(.., 0)` leaked
+  all mappings; RGB24 conversion for akvcam was full-range math on
+  limited-range video (lifted blacks, dim whites) — now BT.601 limited
+  range, integer.
+- gvusb2-webcam-kernel: poll() on the source instead of a 1 ms sleep loop.
+- Makefile: one pattern rule for tools, auto header deps (-MMD).
+  The stray tracked `gvusb2-webcam-kernel` binary was untracked.
+- Disk: deleted ~2.15 GB of intermediate .yuv experiment dumps (captures/
+  v2-v6, warm/deepbuf/reorder, akv_*, root loopback/nosignal dumps).
+  KEPT: captures/pal_cvbs_live.yuv (colour-verified live EBU bars),
+  captures/ref_kernel_pal.yuv (kernel-oracle reference), all PNG/JPG/log
+  evidence.
+- Hardware re-check today had a black input (Y~16): pipeline verified,
+  picture not. Re-check akvcam colours on live bars (RGB range changed).
 
 ## Verified findings (hard data)
 
@@ -87,7 +115,9 @@ Full session history: `logs/prompt-readme.md`.
 ## File map
 
 - `src/libgvusb2/` — core (reg.c/i2c.c/stk1150.c/tw9910.c/stream.c/core.c)
-- `src/tools/` — capture, webcam, tune console, mux/sdt/chroma/vbi sweeps
+- `src/tools/` — capture, webcam, tune console, mux/sdt/chroma/vbi sweeps;
+  `webcam-shared.h` = mode table, transform, akvcam/loopback sinks (both
+  webcam tools)
 - `reference/gvusb2-kernel/` — patched Isaac-Lozano clone (oracle; gitignored)
 - `scripts/` — bringup (safe/oracle), loopback setup/reload, yuv_stats, luma_ascii
 - `docs/` — PLAN.md, research, hardware protocol notes

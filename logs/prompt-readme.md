@@ -519,3 +519,23 @@ kernel capture + counters, then userspace A/B — all detached, no pattern kills
 (PID-tracked only). Files: tools/gvusb2-line-test.c (PAL-only live experiment
 runner), tools/gvusb2-kattach.c (driver re-attach / port reset), driver counters
 in reference/gvusb2-kernel (gvusb2-vid.{c,h}).
+
+## Session — 2026-12-02 — cleanup + improvements pass
+Prompts: "cleanup and improve GV-USB2 universal"; "cleanup, commit, update notes".
+- libgvusb2: libusb->GVUSB2_ERR mapping in open(); per-transfer stats batching
+  (was 3 mutex ops per iso packet); transient URB failures resubmitted instead
+  of retired; cached GVUSB2_DEBUG; apply_standard() dedupes frame-buffer alloc;
+  bridge crop writes as a table; dead `#if 0` audio-ADC block replaced by note.
+- Tools: gvusb2-webcam deduplicated onto webcam-shared.h (sink_route/sink_open/
+  sink_close shared with gvusb2-webcam-kernel). Fixed: -s/--pal/--ntsc ignored;
+  --sink loopback overridden by akvcam autodetect; spurious akvcam format
+  warning; munmap(len 0) leaks; RGB24 now BT.601 limited range (integer).
+  webcam-kernel: poll() instead of 1 ms sleep loop.
+- Build: pattern-rule Makefile with -MMD deps; /gvusb2-* ignored; tracked
+  gvusb2-webcam-kernel binary removed from git. Clean under -Wconversion etc.
+- Verification: `./gvusb2-capture --pal -t 6` -> 143 frames, 25 fps,
+  desyncs/overflows/iso_err/urb_err all 0. A/B vs HEAD build (git worktree):
+  149 frames, all 0, identical yuv_stats (input was black, Y~16 — picture
+  content NOT verified). Webcam sinks not exercised (no modules loaded).
+- Disk: removed ~2.15 GB of experiment .yuv dumps; kept pal_cvbs_live.yuv,
+  ref_kernel_pal.yuv and all image/log evidence.

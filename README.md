@@ -64,6 +64,17 @@ One userspace core, per-OS camera sinks, no kernel drivers required:
 
 Rationale and alternatives are documented in [docs/PLAN.md](docs/PLAN.md).
 
+## Build and run (Linux)
+
+```bash
+sudo apt install build-essential pkg-config libusb-1.0-0-dev
+make                                   # libgvusb2.a + all tools
+./gvusb2-capture --pal -t 10 -o out.yuv
+./gvusb2-webcam --mode 720x576         # akvcam if loaded, else v4l2loopback
+```
+
+One-time setup (udev rule + virtual camera): `sudo bash scripts/linux-bringup.sh`.
+
 ## Repository layout
 
 - `docs/PLAN.md` — full implementation plan, phases, acceptance criteria, risks

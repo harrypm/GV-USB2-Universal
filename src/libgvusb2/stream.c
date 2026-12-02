@@ -32,11 +32,39 @@ static void reset_frame(gvusb2_ctx *c)
     c->f_active = 1;
 }
 
-static void emit_frame(gvusb2_ctx *c)
+/* fold the event thread's pending counters into the shared stats */
+static void flush_stats(gvusb2_ctx *c)
 {
     pthread_mutex_lock(&c->lock);
-    c->stats.frames++;
+    c->stats.frames      += c->pend.frames;
+    c->stats.desyncs     += c->pend.desyncs;
+    c->stats.overflows   += c->pend.overflows;
+    c->stats.iso_errors  += c->pend.iso_errors;
+    c->stats.urb_errors  += c->pend.urb_errors;
+    c->stats.data_bytes  += c->pend.data_bytes;
+    c->stats.status_pkts += c->pend.status_pkts;
     pthread_mutex_unlock(&c->lock);
+    memset(&c->pend, 0, sizeof(c->pend));
+}
+
+/* UYVY broadcast black (U=0x80 Y=0x10 V=0x80 Y=0x10). memset(0) would
+ * be U=V=0, which renders as saturated green. */
+static void fill_black(uint8_t *p, size_t len)
+{
+    size_t i;
+
+    for (i = 0; i + 3 < len; i += 4) {
+        p[i]     = 0x80;
+        p[i + 1] = 0x10;
+        p[i + 2] = 0x80;
+        p[i + 3] = 0x10;
+    }
+}
+
+static void emit_frame(gvusb2_ctx *c)
+{
+    c->pend.frames++;
+    flush_stats(c);   /* so pollers see the frame count promptly */
 
     if (c->cb)
         c->cb(c->frame, c->frame_len, c->cb_user);
@@ -51,9 +79,7 @@ static void copy_video(gvusb2_ctx *c, const uint8_t *src, int len)
         size_t n = ((size_t)len < left) ? (size_t)len : left;
 
         if (c->f_pos + n > c->frame_len) {
-            pthread_mutex_lock(&c->lock);
-            c->stats.overflows++;
-            pthread_mutex_unlock(&c->lock);
+            c->pend.overflows++;
             return;   /* kernel behaviour: drop the rest of the packet */
         }
 
@@ -106,22 +132,14 @@ static void process_packet(gvusb2_ctx *c, const uint8_t *buf, int len)
     if (buf[0] & 0x80) {
         /* status packet */
         c->counter = (c->counter + 1) % 64;
-        pthread_mutex_lock(&c->lock);
-        c->stats.status_pkts++;
-        pthread_mutex_unlock(&c->lock);
+        c->pend.status_pkts++;
         status_packet(c, buf[0]);
     } else {
         /* data packet: 4-byte header, mod-64 rolling counter in [1] */
-        if (c->counter != buf[1]) {
-            pthread_mutex_lock(&c->lock);
-            c->stats.desyncs++;
-            pthread_mutex_unlock(&c->lock);
-        }
+        if (c->counter != buf[1])
+            c->pend.desyncs++;
         c->counter = (buf[1] + 1) % 64;
-
-        pthread_mutex_lock(&c->lock);
-        c->stats.data_bytes += (uint64_t)(len - 4);
-        pthread_mutex_unlock(&c->lock);
+        c->pend.data_bytes += (uint64_t)(len - 4);
 
         if (c->f_active)
             copy_video(c, buf + 4, len - 4);
@@ -137,51 +155,50 @@ static void LIBUSB_CALL iso_cb(struct libusb_transfer *t)
     gvusb2_ctx *c = (gvusb2_ctx *)t->user_data;
     int i;
     int resubmitted = 0;
+    int retry;
 
     if (t->status == LIBUSB_TRANSFER_COMPLETED) {
         for (i = 0; i < t->num_iso_packets; i++) {
             const struct libusb_iso_packet_descriptor *d =
                 &t->iso_packet_desc[i];
 
-            if (d->status == LIBUSB_TRANSFER_COMPLETED)
-                /* libusb's iso descriptor has no 'offset' field; our
-                 * packets are a fixed stride, so compute the position */
-                process_packet(
-                    c,
-                    (const uint8_t *)t->buffer +
-                        (size_t)i * GVUSB2_VIDEO_PKT_SIZE,
-                    (int)d->actual_length);
-            else {
-                pthread_mutex_lock(&c->lock);
-                c->stats.iso_errors++;
-                pthread_mutex_unlock(&c->lock);
+            if (d->status != LIBUSB_TRANSFER_COMPLETED) {
+                c->pend.iso_errors++;
+                continue;
             }
+            /* packets sit at a fixed stride in the transfer buffer */
+            process_packet(c,
+                           t->buffer + (size_t)i * GVUSB2_VIDEO_PKT_SIZE,
+                           (int)d->actual_length);
         }
-
-        pthread_mutex_lock(&c->lock);
-        if (c->streaming) {
-            /* libusb overwrites the lengths on completion;
-             * reset them before resubmitting */
-            for (i = 0; i < t->num_iso_packets; i++)
-                t->iso_packet_desc[i].length = GVUSB2_VIDEO_PKT_SIZE;
-
-            if (libusb_submit_transfer(t) == 0) {
-                resubmitted = 1;
-            } else {
-                c->stats.urb_errors++;
-            }
-        }
-        if (!resubmitted)
-            c->live_transfers--;
-        pthread_mutex_unlock(&c->lock);
-    } else {
-        /* cancelled (stop) or failed */
-        pthread_mutex_lock(&c->lock);
-        if (t->status != LIBUSB_TRANSFER_CANCELLED)
-            c->stats.urb_errors++;
-        c->live_transfers--;
-        pthread_mutex_unlock(&c->lock);
+    } else if (t->status != LIBUSB_TRANSFER_CANCELLED) {
+        c->pend.urb_errors++;
     }
+
+    /*
+     * Resubmit on success and on transient failures (like the kernel
+     * driver's completion handler) so one bad URB does not permanently
+     * shrink the in-flight pool. Cancellation (stop) and device removal
+     * retire the transfer.
+     */
+    retry = t->status != LIBUSB_TRANSFER_CANCELLED &&
+            t->status != LIBUSB_TRANSFER_NO_DEVICE;
+
+    pthread_mutex_lock(&c->lock);
+    if (retry && c->streaming) {
+        /* libusb overwrites the lengths on completion */
+        for (i = 0; i < t->num_iso_packets; i++)
+            t->iso_packet_desc[i].length = GVUSB2_VIDEO_PKT_SIZE;
+        if (libusb_submit_transfer(t) == 0)
+            resubmitted = 1;
+        else
+            c->pend.urb_errors++;
+    }
+    if (!resubmitted)
+        c->live_transfers--;
+    pthread_mutex_unlock(&c->lock);
+
+    flush_stats(c);
 }
 
 static void *event_thread_fn(void *arg)
@@ -230,27 +247,17 @@ int gvusb2_start_streaming(gvusb2_ctx *c, gvusb2_frame_cb cb, void *user)
     c->cb_user = user;
 
     /*
-     * Fresh assembler + stats. Fill the frame with UYVY broadcast
-     * black (U=0x80, Y=0x10, V=0x80, Y=0x10) instead of memset(0):
-     * PAL currently delivers 480 of 576 lines (see dev notes) and the
-     * undelivered tail must render as clean black — memset-zero is
-     * U=V=0 which renders as saturated GREEN. NTSC (480) is fully
-     * delivered so the fill never shows.
+     * Fresh assembler + stats. Pre-fill with black: PAL currently
+     * delivers 480 of 576 lines (see dev notes) and the undelivered
+     * tail must render as clean black. NTSC is fully delivered.
      */
-    {
-        size_t i;
-        for (i = 0; i + 3 < c->frame_len; i += 4) {
-            c->frame[i]     = 0x80;   /* U */
-            c->frame[i + 1] = 0x10;   /* Y */
-            c->frame[i + 2] = 0x80;   /* V */
-            c->frame[i + 3] = 0x10;   /* Y */
-        }
-    }
+    fill_black(c->frame, c->frame_len);
     c->f_pos = 0;
     c->f_line = 0;
     c->f_field = 0;
     c->f_active = 0;
     c->counter = 0;
+    memset(&c->pend, 0, sizeof(c->pend));
     pthread_mutex_lock(&c->lock);
     memset(&c->stats, 0, sizeof(c->stats));
     pthread_mutex_unlock(&c->lock);
@@ -352,7 +359,7 @@ int gvusb2_stream_submit_all(gvusb2_ctx *c)
     c->n_xfers = n_xfers;
     c->n_pkts = n_pkts;
 
-    if (getenv("GVUSB2_DEBUG"))
+    if (c->debug)
         fprintf(stderr, "gvusb2: %d transfers x %d iso packets "
                 "(%d KB per URB)\n",
                 n_xfers, n_pkts,

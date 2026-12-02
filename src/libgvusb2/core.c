@@ -20,6 +20,19 @@ void gvusb2_set_err(gvusb2_ctx *c, const char *fmt, ...)
     va_end(ap);
 }
 
+int gvusb2_map_usb_err(int e)
+{
+    switch (e) {
+    case LIBUSB_SUCCESS:          return GVUSB2_OK;
+    case LIBUSB_ERROR_ACCESS:     return GVUSB2_ERR_NO_PERM;
+    case LIBUSB_ERROR_BUSY:       return GVUSB2_ERR_BUSY;
+    case LIBUSB_ERROR_NOT_FOUND:
+    case LIBUSB_ERROR_NO_DEVICE:  return GVUSB2_ERR_NOT_FOUND;
+    case LIBUSB_ERROR_INVALID_PARAM: return GVUSB2_ERR_INVALID;
+    default:                      return GVUSB2_ERR_USB;
+    }
+}
+
 const char *gvusb2_last_error(const gvusb2_ctx *c)
 {
     return c ? c->err : "null context";
@@ -50,6 +63,28 @@ static void set_dims(gvusb2_standard std, int *w, int *h, int *fps)
     } else {
         *w = 720; *h = 576; *fps = 25;
     }
+}
+
+/* (re)size the assembly buffer for the current standard */
+static int apply_standard(gvusb2_ctx *c, gvusb2_standard std)
+{
+    uint8_t *buf;
+    size_t len;
+
+    set_dims(std, &c->width, &c->height, &c->fps);
+    len = (size_t)c->width * (size_t)c->height * 2;
+    buf = realloc(c->frame, len);
+    if (!buf) {
+        free(c->frame);
+        c->frame = NULL;
+        c->frame_len = 0;
+        gvusb2_set_err(c, "frame buffer alloc failed");
+        return GVUSB2_ERR;
+    }
+    c->frame = buf;
+    c->frame_len = len;
+    c->std = std;
+    return GVUSB2_OK;
 }
 
 static int discover_interfaces(gvusb2_ctx *c)
@@ -121,11 +156,13 @@ int gvusb2_open(gvusb2_ctx **out)
     c->video_if = c->video_alt = c->audio_if = c->audio_alt = -1;
     pthread_mutex_init(&c->lock, NULL);
 
+    c->debug = getenv("GVUSB2_DEBUG") != NULL;
+
     r = libusb_init(&c->usb);
     if (r) {
-        gvusb2_set_err(c, "libusb_init: %s", libusb_error_name(r));
+        pthread_mutex_destroy(&c->lock);
         free(c);
-        return GVUSB2_ERR_USB;
+        return gvusb2_map_usb_err(r);
     }
 
     c->dh = libusb_open_device_with_vid_pid(c->usb, GVUSB2_VID, GVUSB2_PID);
@@ -157,7 +194,7 @@ int gvusb2_open(gvusb2_ctx **out)
     if (r)
         goto fail;
 
-    if (getenv("GVUSB2_DEBUG"))
+    if (c->debug)
         fprintf(stderr, "gvusb2: video interface %d altsetting %d; "
                 "audio interface %d altsetting %d\n",
                 c->video_if, c->video_alt, c->audio_if, c->audio_alt);
@@ -170,22 +207,16 @@ int gvusb2_open(gvusb2_ctx **out)
             gvusb2_set_err(c, "a kernel driver holds the interface and "
                               "detach failed (needs root): %s",
                               libusb_error_name(r));
+            r = gvusb2_map_usb_err(r);
             goto fail;
         }
-    } else if (r < 0) {
-        /* informational only on some platforms */
-        r = 0;
     }
+    /* r < 0 (e.g. NOT_SUPPORTED on some platforms) is informational */
 
     r = libusb_claim_interface(c->dh, c->video_if);
-    if (r == LIBUSB_ERROR_ACCESS) {
-        gvusb2_set_err(c, "claim_interface: access denied");
-        r = GVUSB2_ERR_NO_PERM;
-        goto fail;
-    }
     if (r) {
         gvusb2_set_err(c, "claim_interface: %s", libusb_error_name(r));
-        r = GVUSB2_ERR_BUSY;
+        r = (r == LIBUSB_ERROR_ACCESS) ? GVUSB2_ERR_NO_PERM : GVUSB2_ERR_BUSY;
         goto fail;
     }
 
@@ -194,6 +225,7 @@ int gvusb2_open(gvusb2_ctx **out)
     if (r) {
         gvusb2_set_err(c, "alt setting %d on interface %d failed: %s",
                        c->video_alt, c->video_if, libusb_error_name(r));
+        r = gvusb2_map_usb_err(r);
         goto fail_release;
     }
 
@@ -214,7 +246,7 @@ int gvusb2_open(gvusb2_ctx **out)
                                                   (int)c->audio_alt);
             c->audio_claimed = 1;
         }
-        if (getenv("GVUSB2_DEBUG") || ar)
+        if (c->debug || ar)
             fprintf(stderr, "gvusb2: audio interface %d alt %d: %s\n",
                     c->audio_if, c->audio_alt, libusb_error_name(ar));
     }
@@ -251,40 +283,44 @@ void gvusb2_close(gvusb2_ctx *ctx)
     free(ctx);
 }
 
-int gvusb2_setup(gvusb2_ctx *ctx, gvusb2_standard std, gvusb2_input input)
+static int check_not_streaming(gvusb2_ctx *ctx)
 {
-    int r;
-
     pthread_mutex_lock(&ctx->lock);
     if (ctx->streaming) {
         pthread_mutex_unlock(&ctx->lock);
-        gvusb2_set_err(ctx, "cannot setup while streaming");
+        gvusb2_set_err(ctx, "cannot change settings while streaming");
         return GVUSB2_ERR_BUSY;
     }
     pthread_mutex_unlock(&ctx->lock);
+    return GVUSB2_OK;
+}
+
+/* bridge H/V-start crop defaults, in the kernel probe's write order */
+static const struct {
+    uint16_t reg;
+    uint8_t  val;
+} bridge_crop[] = {
+    { 0x0112, 0x02 }, { 0x0113, 0x00 },   /* V start */
+    { 0x0116, 0xf2 }, { 0x0117, 0x00 },   /* V end   */
+    { 0x0110, 0x04 }, { 0x0111, 0x00 },   /* H start */
+    { 0x0114, 0xa4 }, { 0x0115, 0x05 },   /* H end   */
+};
+
+int gvusb2_setup(gvusb2_ctx *ctx, gvusb2_standard std, gvusb2_input input)
+{
+    size_t i;
+    int r;
+
+    r = check_not_streaming(ctx);
+    if (r) return r;
 
     /*
-     * 0. audio-ADC bridge init — DISABLED for testing 2026-11-03:
-     *    in the kernel oracle session the sound driver's ALSA bind
-     *    fails (-16) BEFORE its ADC init runs, so the kernel's
-     *    working 576-line captures happen WITHOUT these writes.
-     *    Our port ran them unconditionally; they set GPIO 0x30 bits
-     *    (SOUND_ENABLE / SDA_RESET) + I2S enable, which may gate the
-     *    decoder's line delivery. Test: without them, do we get 576?
-     *    (Earlier chroma death was fixed by the register-timing work,
-     *    not by these writes — chroma stayed alive in v2/v3 which
-     *    still had them; removing them isolates the line count.)
+     * The audio-ADC bridge init (GPIO 0x30 + I2S enable: 0x0002/0x0000
+     * masks 0x30, 0x0500=0x00, 0x050c=0x01) is deliberately NOT run
+     * here: the kernel oracle's working captures happen without it
+     * (its ALSA bind fails before ADC init). It belongs with the audio
+     * capture work — see dev-notes/DEV-NOTES.md.
      */
-#if 0
-    r = gvusb2_reg_set_mask(ctx, 0x0002, 0x30, 0x30);
-    if (r) return r;
-    r = gvusb2_reg_set_mask(ctx, 0x0000, 0x30, 0x10);
-    if (r) return r;
-    r = gvusb2_reg_write(ctx, 0x0500, 0x00);
-    if (r) return r;
-    r = gvusb2_reg_write(ctx, 0x050c, 0x01);
-    if (r) return r;
-#endif
 
     /* 1. bridge: GPIO reset of the decoder + phase3 table + I2C bus */
     r = gvusb2_stk1150_init(ctx);
@@ -298,22 +334,10 @@ int gvusb2_setup(gvusb2_ctx *ctx, gvusb2_standard std, gvusb2_input input)
      *    wrote them after phase6/0x05f0; the bridge harvest window
      *    may latch differently across the reset boundary.
      */
-    r = gvusb2_reg_write(ctx, 0x0112, 0x02);
-    if (r) return r;
-    r = gvusb2_reg_write(ctx, 0x0113, 0x00);
-    if (r) return r;
-    r = gvusb2_reg_write(ctx, 0x0116, 0xf2);
-    if (r) return r;
-    r = gvusb2_reg_write(ctx, 0x0117, 0x00);
-    if (r) return r;
-    r = gvusb2_reg_write(ctx, 0x0110, 0x04);
-    if (r) return r;
-    r = gvusb2_reg_write(ctx, 0x0111, 0x00);
-    if (r) return r;
-    r = gvusb2_reg_write(ctx, 0x0114, 0xa4);
-    if (r) return r;
-    r = gvusb2_reg_write(ctx, 0x0115, 0x05);
-    if (r) return r;
+    for (i = 0; i < sizeof(bridge_crop) / sizeof(bridge_crop[0]); i++) {
+        r = gvusb2_reg_write(ctx, bridge_crop[i].reg, bridge_crop[i].val);
+        if (r) return r;
+    }
 
     /* 3. decoder: procamp defaults, phase6 (SRESET), ID/revision */
     r = gvusb2_tw9910_init(ctx);
@@ -330,33 +354,12 @@ int gvusb2_setup(gvusb2_ctx *ctx, gvusb2_standard std, gvusb2_input input)
     r = gvusb2_tw9910_set_input(ctx, input);
     if (r) return r;
 
-    ctx->std = std;
     ctx->input = input;
-    set_dims(std, &ctx->width, &ctx->height, &ctx->fps);
-
-    free(ctx->frame);
-    ctx->frame_len = (size_t)ctx->width * (size_t)ctx->height * 2;
-    ctx->frame = malloc(ctx->frame_len);
-    if (!ctx->frame) {
-        ctx->frame_len = 0;
-        gvusb2_set_err(ctx, "frame buffer alloc failed");
-        return GVUSB2_ERR;
-    }
+    r = apply_standard(ctx, std);
+    if (r) return r;
 
     gvusb2_tw_reg_dump(ctx, "after setup");
     gvusb2_bridge_reg_dump(ctx, "after setup");
-    return GVUSB2_OK;
-}
-
-static int check_not_streaming(gvusb2_ctx *ctx)
-{
-    pthread_mutex_lock(&ctx->lock);
-    if (ctx->streaming) {
-        pthread_mutex_unlock(&ctx->lock);
-        gvusb2_set_err(ctx, "cannot change settings while streaming");
-        return GVUSB2_ERR_BUSY;
-    }
-    pthread_mutex_unlock(&ctx->lock);
     return GVUSB2_OK;
 }
 
@@ -368,18 +371,7 @@ int gvusb2_set_standard(gvusb2_ctx *ctx, gvusb2_standard std)
     r = gvusb2_tw9910_set_std(ctx, std);
     if (r) return r;
 
-    ctx->std = std;
-    set_dims(std, &ctx->width, &ctx->height, &ctx->fps);
-
-    free(ctx->frame);
-    ctx->frame_len = (size_t)ctx->width * (size_t)ctx->height * 2;
-    ctx->frame = malloc(ctx->frame_len);
-    if (!ctx->frame) {
-        ctx->frame_len = 0;
-        gvusb2_set_err(ctx, "frame buffer alloc failed");
-        return GVUSB2_ERR;
-    }
-    return GVUSB2_OK;
+    return apply_standard(ctx, std);
 }
 
 int gvusb2_set_input(gvusb2_ctx *ctx, gvusb2_input input)
@@ -438,7 +430,7 @@ void gvusb2_tw_reg_dump(gvusb2_ctx *ctx, const char *when)
     uint8_t v;
     int reg;
 
-    if (!getenv("GVUSB2_DEBUG"))
+    if (!ctx->debug)
         return;
     fprintf(stderr, "gvusb2: TW9910 regs %s:\n", when);
     for (reg = 0x00; reg <= 0x6f; reg++) {
@@ -452,7 +444,7 @@ void gvusb2_bridge_reg_dump(gvusb2_ctx *ctx, const char *when)
     uint8_t v;
     int reg;
 
-    if (!getenv("GVUSB2_DEBUG"))
+    if (!ctx->debug)
         return;
     fprintf(stderr, "gvusb2: STK1150 bridge regs %s:\n", when);
     for (reg = 0x0000; reg <= 0x05ff; reg++) {

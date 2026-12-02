@@ -45,6 +45,7 @@ struct gvusb2_ctx {
     gvusb2_standard       std;
     gvusb2_input          input;
     int                   tw9910_rev;    /* TW9910 silicon revision, 0 or 1 */
+    int                   debug;         /* GVUSB2_DEBUG set at open time */
 
     /* streaming state (fields guarded by 'lock' where noted) */
     int                   streaming;
@@ -69,7 +70,9 @@ struct gvusb2_ctx {
     int                   f_active;
     int                   counter;       /* mod-64 packet counter */
 
-    gvusb2_stats          stats;
+    gvusb2_stats          stats;         /* guarded by 'lock' */
+    gvusb2_stats          pend;          /* event thread only; folded into
+                                            'stats' once per transfer */
     char                  err[256];
 };
 
@@ -103,5 +106,8 @@ void gvusb2_stream_free_all(gvusb2_ctx *c);
 
 void gvusb2_set_err(gvusb2_ctx *c, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
+
+/* map a negative libusb error code onto the GVUSB2_ERR_* space */
+int gvusb2_map_usb_err(int libusb_err);
 
 #endif /* GVUSB2_INTERNAL_H */

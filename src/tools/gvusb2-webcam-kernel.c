@@ -18,6 +18,7 @@
  *   ./gvusb2-webcam-kernel --mode 720x608   (VBI-pending, black tail)
  *   ./gvusb2-webcam-kernel --mode 720x480   (NTSC)
  */
+#include <poll.h>
 #include <stdint.h>
 #include <signal.h>
 #include <stdio.h>
@@ -42,7 +43,20 @@ static void on_sig(int s)
 #define SRC_NBUFS 4
 static int g_src_fd = -1;
 static void *g_src_map[SRC_NBUFS];
+static size_t g_src_len[SRC_NBUFS];
 static int g_src_count = 0;
+
+static void src_unmap_all(void)
+{
+    int i;
+
+    for (i = 0; i < SRC_NBUFS; i++) {
+        if (g_src_map[i] && g_src_map[i] != MAP_FAILED)
+            munmap(g_src_map[i], g_src_len[i]);
+        g_src_map[i] = NULL;
+        g_src_len[i] = 0;
+    }
+}
 
 static int src_open(const char *srcdev, int width, int height)
 {
@@ -120,9 +134,11 @@ static int src_open(const char *srcdev, int width, int height)
         g_src_map[i] = mmap(NULL, buf.length, PROT_READ, MAP_SHARED,
                             g_src_fd, buf.m.offset);
         if (g_src_map[i] == MAP_FAILED) {
+            g_src_map[i] = NULL;
             fprintf(stderr, "mmap %d failed: %s\n", i, strerror(errno));
             goto fail;
         }
+        g_src_len[i] = buf.length;
         /* queue for capture */
         memset(&buf, 0, sizeof(buf));
         buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
@@ -142,11 +158,7 @@ static int src_open(const char *srcdev, int width, int height)
     return 0;
 
 fail:
-    for (i = 0; i < SRC_NBUFS; i++) {
-        if (g_src_map[i] && g_src_map[i] != MAP_FAILED)
-            munmap(g_src_map[i], 0);
-        g_src_map[i] = NULL;
-    }
+    src_unmap_all();
     close(g_src_fd);
     g_src_fd = -1;
     g_src_count = 0;
@@ -156,16 +168,11 @@ fail:
 static void src_close(void)
 {
     enum v4l2_buf_type type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-    int i;
 
     if (g_src_fd < 0)
         return;
     ioctl(g_src_fd, VIDIOC_STREAMOFF, &type);
-    for (i = 0; i < SRC_NBUFS; i++) {
-        if (g_src_map[i] && g_src_map[i] != MAP_FAILED)
-            munmap(g_src_map[i], 0);
-        g_src_map[i] = NULL;
-    }
+    src_unmap_all();
     close(g_src_fd);
     g_src_fd = -1;
     g_src_count = 0;
@@ -174,7 +181,7 @@ static void src_close(void)
 /* dequeue one frame from the kernel source */
 static struct v4l2_buffer g_last_vbuf;
 
-static uint8_t *src_get_frame2(size_t *out_len)
+static uint8_t *src_get_frame(size_t *out_len)
 {
     if (ioctl(g_src_fd, VIDIOC_DQBUF, &g_last_vbuf) < 0) {
         if (errno == EAGAIN)
@@ -253,20 +260,13 @@ int main(int argc, char **argv)
 
     while ((opt = getopt_long(argc, argv, "m:i:s:d:t:h", opts, NULL)) != -1) {
         switch (opt) {
-        case 'm': {
-            unsigned mi;
-            for (mi = 0; mi < sizeof(g_modes) / sizeof(g_modes[0]); mi++) {
-                if (!strcmp(optarg, g_modes[mi].name)) {
-                    g_mode = &g_modes[mi];
-                    break;
-                }
-            }
-            if (!g_mode->name || strcmp(g_mode->name, optarg)) {
-                fprintf(stderr, "bad --mode '%s'\n", optarg);
+        case 'm':
+            if (!(g_mode = find_mode(optarg))) {
+                fprintf(stderr, "bad --mode '%s' (valid: " MODE_NAMES ")\n",
+                        optarg);
                 return 2;
             }
             break;
-        }
         case 'i':
             input_arg = optarg;
             break;
@@ -315,7 +315,7 @@ int main(int argc, char **argv)
 
     /* source dimensions from the mode's standard */
     src_w = 720;
-    src_h = g_mode->ntsc ? 480 : 576;
+    src_h = native_height(g_mode);
 
     /* open the kernel source */
     fprintf(stderr, "gvusb2-webcam-kernel: opening source %s...\n", srcdev);
@@ -329,80 +329,11 @@ int main(int argc, char **argv)
             fprintf(stderr, "  note: S_INPUT failed: %s\n", strerror(errno));
     }
 
-    /* sink: use akvcam if available, else loopback */
-    if (access("/dev/video10", W_OK) == 0) {
-        g_sink = SINK_AKVCAM;
-        if (!loopdev)
-            loopdev = "/dev/video10";
-    } else {
-        g_sink = SINK_LOOPBACK;
-        if (!loopdev) {
-            static char devbuf[16];
-            snprintf(devbuf, sizeof(devbuf), "/dev/video%d",
-                     g_mode->dev_nr);
-            loopdev = devbuf;
-        }
-    }
-
-    /* open the sink (same logic as gvusb2-webcam) */
-    {
-        struct v4l2_format fmt;
-        struct v4l2_streamparm parm;
-        int out_w = g_mode->w;
-        int out_h = g_mode->h;
-
-        g_fd = open(loopdev, O_RDWR | O_NONBLOCK);
-        if (g_fd < 0) {
-            fprintf(stderr, "gvusb2-webcam-kernel: cannot open %s: %s\n",
-                    loopdev, strerror(errno));
-            src_close();
-            return 1;
-        }
-
-        memset(&fmt, 0, sizeof(fmt));
-        fmt.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
-        fmt.fmt.pix.width = out_w;
-        fmt.fmt.pix.height = out_h;
-        if (g_sink == SINK_AKVCAM) {
-            fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_RGB24;
-            fmt.fmt.pix.bytesperline = out_w * 3;
-            fmt.fmt.pix.sizeimage = out_w * out_h * 3;
-            fmt.fmt.pix.field = V4L2_FIELD_NONE;
-        } else {
-            fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_UYVY;
-            fmt.fmt.pix.bytesperline = out_w * 2;
-            fmt.fmt.pix.sizeimage = out_w * out_h * 2;
-            fmt.fmt.pix.field = V4L2_FIELD_INTERLACED;
-        }
-        fmt.fmt.pix.colorspace = V4L2_COLORSPACE_SMPTE170M;
-        if (ioctl(g_fd, VIDIOC_S_FMT, &fmt) < 0) {
-            fprintf(stderr, "S_FMT(%s) failed: %s\n", loopdev,
-                    strerror(errno));
-            close(g_fd);
-            g_fd = -1;
-            src_close();
-            return 1;
-        }
-
-        memset(&parm, 0, sizeof(parm));
-        parm.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
-        if (!g_mode->ntsc) {
-            parm.parm.output.timeperframe.numerator = 1;
-            parm.parm.output.timeperframe.denominator = 25;
-        } else {
-            parm.parm.output.timeperframe.numerator = 1001;
-            parm.parm.output.timeperframe.denominator = 30000;
-        }
-        ioctl(g_fd, VIDIOC_S_PARM, &parm);
-
-        if (g_sink == SINK_AKVCAM && akvcam_output_init(g_fd) < 0) {
-            fprintf(stderr, "akvcam output setup failed: %s\n",
-                    strerror(errno));
-            close(g_fd);
-            g_fd = -1;
-            src_close();
-            return 1;
-        }
+    /* sink: akvcam if available, else the per-mode loopback device */
+    loopdev = sink_route(0, loopdev);
+    if (sink_open("gvusb2-webcam-kernel", loopdev, V4L2_PIX_FMT_UYVY) < 0) {
+        src_close();
+        return 1;
     }
 
     fprintf(stderr, "gvusb2-webcam-kernel: %s (kernel, full frame) -> "
@@ -425,19 +356,22 @@ int main(int argc, char **argv)
         if (want_seconds > 0 && (long)(now - t_start) >= want_seconds)
             break;
 
-        /* get a frame from the kernel source */
-        frame = src_get_frame2(&frame_len);
+        /* wait (up to 200 ms, so stop/timeout stay responsive) for the
+         * kernel source to complete a frame */
+        {
+            struct pollfd pfd = { .fd = g_src_fd, .events = POLLIN };
+            if (poll(&pfd, 1, 200) < 0 && errno != EINTR) {
+                fprintf(stderr, "poll failed: %s\n", strerror(errno));
+                break;
+            }
+        }
+
+        frame = src_get_frame(&frame_len);
         if (frame) {
             total_in++;
-
-            /* process and write to the sink */
             frame_cb(frame, frame_len, NULL);
             src_requeue();
         }
-
-        /* pace ourselves if no frame is ready */
-        if (!frame)
-            usleep(1000);  /* 1 ms poll */
 
         /* periodic stats */
         if (now - t_last >= 10) {
@@ -449,11 +383,7 @@ int main(int argc, char **argv)
         }
     }
 
-    /* cleanup */
-    if (g_sink == SINK_AKVCAM && g_fd >= 0)
-        akvcam_output_fini(g_fd);
-    if (g_fd >= 0)
-        close(g_fd);
+    sink_close();
     src_close();
 
     fprintf(stderr, "gvusb2-webcam-kernel: done — in=%llu out=%llu "

@@ -3,20 +3,10 @@ build/
 dist/
 out/
 target/
-gvusb2-capture
-gvusb2-webcam
-gvusb2-tune
-gvusb2-mux-scan
-gvusb2-sdt-scan
-gvusb2-chroma-sweep
-gvusb2-vbi-sweep
-gvusb2-kernel-state
-gvusb2-sdt-watch
-gvusb2-std-transition
-gvusb2-wire-rate
-gvusb2-kattach
-gvusb2-line-test
+# tool binaries (built at the repo root; sources live in src/tools/)
+/gvusb2-*
 *.o
+*.d
 *.ko
 *.so
 *.dll
