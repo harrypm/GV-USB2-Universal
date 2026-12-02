@@ -557,3 +557,15 @@ Prompt: "1-4 and NTSC should be 29.97 / PAL 25 fps interlaced as 59.94i and 50i"
   rc=1, device OK after. TSan-instrumented live capture: no reports.
 - Found: `make CFLAGS=...` dropped the Makefile's include flags (an earlier strict
   check in this session was invalid as a result) -> `override CFLAGS +=`.
+
+## Session — 2026-12-02 (cont.) — "devices does not show up in obs" + auto-switch
+- OBS: no v4l2loopback/akvcam loaded, no gvusb2-webcam running -> nothing to list.
+- Direct capture: source had changed to NTSC (STATUS1 0x68, DET50 clear). PAL and
+  NTSC both 0 frames. Original build (6c18588) and 3284b2a also 0 -> pre-existing.
+- Live experiment: NTSC + kernel stream-start crop constants -> 30 frames/s,
+  60 status/s, 20.7 MB/s, 691200 B/frame. Fix applied per standard (NTSC only).
+  PNG of frame 60: 100% colour bars, correct order/colours.
+- User: "there should be some auto-switch logic" -> gvusb2_detect_standard(),
+  --standard auto default in capture/webcam, webcam mid-stream switch + re-route.
+  Auto capture on NTSC source: detected NTSC, 97 frames, 0 errors.
+- GVUSB2_DEBUG bridge dump hung >60 s mid-session (killed); device fine after.

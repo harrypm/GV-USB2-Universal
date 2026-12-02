@@ -53,7 +53,10 @@ static void usage(FILE *f)
 "Capture raw packed-4:2:2 frames from the I-O DATA GV-USB2.\n"
 "\n"
 "Options:\n"
-"  -s, --standard pal|ntsc   video standard (default: pal)\n"
+"  -s, --standard auto|pal|ntsc\n"
+"                             video standard (default: auto = detect the\n"
+"                             source; stops if it changes mid-capture,\n"
+"                             since a raw dump cannot change frame size)\n"
 "  --pal / --ntsc            shorthand for --standard\n"
 "  -i, --input composite|svideo\n"
 "                             input select (default: composite)\n"
@@ -70,7 +73,7 @@ static void usage(FILE *f)
 "  -h, --help                this help\n"
 "\n"
 "Examples:\n"
-"  gvusb2-capture --pal --frames 750 -o captures/pal.yuv\n"
+"  gvusb2-capture --frames 750 -o captures/clip.yuv\n"
 "  gvusb2-capture --ntsc -t 10 | ffplay -f rawvideo -pixel_format uyvy422 \\\n"
 "      -video_size 720x480 -framerate 30000/1001 -vf yadif -\n"
 "\n"
@@ -98,8 +101,10 @@ int main(int argc, char **argv)
     };
 
     gvusb2_ctx *ctx = NULL;
-    gvusb2_standard std = GVUSB2_PAL;
+    gvusb2_standard std = GVUSB2_PAL, now_std;
     gvusb2_input input = GVUSB2_COMPOSITE;
+    struct std_watch watch = { 0 };
+    int auto_std = 1;
     const char *outpath = "-";
     long want_frames = 0, want_seconds = 0, stats_interval = 5;
     int have_bright = 0, have_contrast = 0, have_sat = 0, have_hue = 0,
@@ -116,12 +121,14 @@ int main(int argc, char **argv)
     while ((opt = getopt_long(argc, argv, "s:i:o:n:t:h", opts, NULL)) != -1) {
         switch (opt) {
         case 's':
+            auto_std = 0;
             if (!strcmp(optarg, "pal")) std = GVUSB2_PAL;
             else if (!strcmp(optarg, "ntsc")) std = GVUSB2_NTSC;
+            else if (!strcmp(optarg, "auto")) auto_std = 1;
             else { fprintf(stderr, "bad --standard '%s'\n", optarg); return 2; }
             break;
-        case 7:  std = GVUSB2_PAL;  break;   /* --pal */
-        case 8:  std = GVUSB2_NTSC; break;   /* --ntsc */
+        case 7:  std = GVUSB2_PAL;  auto_std = 0; break;   /* --pal */
+        case 8:  std = GVUSB2_NTSC; auto_std = 0; break;   /* --ntsc */
         case 'i':
             if (!strcmp(optarg, "composite")) input = GVUSB2_COMPOSITE;
             else if (!strcmp(optarg, "svideo")) input = GVUSB2_SVIDEO;
@@ -156,6 +163,11 @@ int main(int argc, char **argv)
     if (r) {
         fprintf(stderr, "gvusb2-capture: setup failed: %s (%s)\n",
                 gvusb2_strerror(r), gvusb2_last_error(ctx));
+        gvusb2_close(ctx);
+        return 1;
+    }
+
+    if (auto_std && auto_standard("gvusb2-capture", ctx, &std) < 0) {
         gvusb2_close(ctx);
         return 1;
     }
@@ -212,6 +224,20 @@ int main(int argc, char **argv)
         if (stream_dead("gvusb2-capture", ctx)) {
             dead = 1;
             break;
+        }
+        /* ~1 s of a locked source of the other standard */
+        if (std_changed(ctx, std, &watch, 4, &now_std)) {
+            if (auto_std) {
+                fprintf(stderr, "gvusb2-capture: source changed to %s — "
+                                "stopping (a raw dump cannot change frame "
+                                "size; rerun to capture it)\n",
+                        std_name(now_std));
+                dead = 1;
+                break;
+            }
+            fprintf(stderr, "gvusb2-capture: WARNING: source is now %s but "
+                            "capture is forced to %s\n",
+                    std_name(now_std), std_name(std));
         }
         gvusb2_get_stats(ctx, &st);
 

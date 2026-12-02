@@ -31,6 +31,7 @@ extern "C" {
 #define GVUSB2_ERR_USB         -6
 #define GVUSB2_ERR_INVALID     -7
 #define GVUSB2_ERR_DISCONNECTED -8  /* device unplugged / gone */
+#define GVUSB2_ERR_NO_SIGNAL   -9   /* no locked video on the input */
 
 typedef struct gvusb2_ctx gvusb2_ctx;
 
@@ -159,6 +160,16 @@ int  gvusb2_check_stream(gvusb2_ctx *ctx);
 
 /* Read the decoder's input-signal status (works while streaming). */
 int  gvusb2_get_signal(gvusb2_ctx *ctx, gvusb2_signal *out);
+
+/*
+ * Detect the source's standard: waits up to timeout_ms for sync lock,
+ * then reports PAL for a 50 Hz source, NTSC for 60 Hz. The decoder's
+ * own standard detection runs whatever standard is currently set, so
+ * call it after gvusb2_setup() with either standard. Returns
+ * GVUSB2_ERR_NO_SIGNAL if nothing locked in time.
+ */
+int  gvusb2_detect_standard(gvusb2_ctx *ctx, int timeout_ms,
+                            gvusb2_standard *out);
 
 void gvusb2_get_stats(const gvusb2_ctx *ctx, gvusb2_stats *out);
 void gvusb2_get_format(const gvusb2_ctx *ctx, gvusb2_format *out);

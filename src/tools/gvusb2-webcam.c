@@ -33,6 +33,63 @@ static void on_sig(int s)
     g_stop = 1;
 }
 
+static const struct mode_def *native_mode(gvusb2_standard s)
+{
+    return find_mode(s == GVUSB2_NTSC ? "720x480" : "720x576");
+}
+
+static void banner(const char *dev, uint32_t fourcc, gvusb2_input input)
+{
+    if (g_sink == SINK_AKVCAM)
+        fourcc = V4L2_PIX_FMT_RGB24;
+    fprintf(stderr, "gvusb2-webcam: GV-USB2 -> %s (\"GV-USB2 %s\"), "
+                    "%dx%d @ %s fps (%s), fourcc %c%c%c%c, %s input\n",
+            dev, g_mode->name, g_mode->w, g_mode->h,
+            g_mode->ntsc ? "29.97" : "25", g_mode->ntsc ? "59.94i" : "50i",
+            (char)(fourcc & 0xff), (char)((fourcc >> 8) & 0xff),
+            (char)((fourcc >> 16) & 0xff), (char)((fourcc >> 24) & 0xff),
+            input == GVUSB2_SVIDEO ? "S-Video" : "composite");
+    if (g_mode->vbi)
+        fprintf(stderr, "  note: %s needs the VBI window — extra lines "
+                        "carry black until the VBI work lands\n",
+                g_mode->name);
+}
+
+/*
+ * Auto-switch: the source changed standard mid-stream. Stop, retune the
+ * device, move to the matching mode's sink (a v4l2loopback device has a
+ * fixed geometry while consumers hold it, so NTSC and PAL live on
+ * different devices; akvcam keeps its one node and is re-formatted),
+ * and restart. Returns 0 or -1.
+ */
+static int switch_standard(gvusb2_ctx *ctx, gvusb2_standard to,
+                           int sink_forced, const char *user_dev,
+                           uint32_t fourcc, const char **dev)
+{
+    int r;
+
+    gvusb2_stop_streaming(ctx);
+    sink_close();
+
+    r = gvusb2_set_standard(ctx, to);
+    if (r) {
+        fprintf(stderr, "gvusb2-webcam: switch to %s failed: %s (%s)\n",
+                std_name(to), gvusb2_strerror(r), gvusb2_last_error(ctx));
+        return -1;
+    }
+    g_mode = native_mode(to);
+    *dev = sink_route(sink_forced, user_dev);
+    if (sink_open("gvusb2-webcam", *dev, fourcc) < 0)
+        return -1;
+    r = gvusb2_start_streaming(ctx, frame_cb, NULL);
+    if (r) {
+        fprintf(stderr, "gvusb2-webcam: restart failed: %s (%s)\n",
+                gvusb2_strerror(r), gvusb2_last_error(ctx));
+        return -1;
+    }
+    return 0;
+}
+
 static void usage(FILE *f)
 {
     fprintf(f,
@@ -44,11 +101,14 @@ static void usage(FILE *f)
 "\n"
 "Options:\n"
 "  -m, --mode RES            640x480 | 720x480 | 720x486 | 720x576 |\n"
-"                             720x512 | 720x608  (default 720x576).\n"
-"                             Routes to the matching device and sets\n"
-"                             the capture standard automatically.\n"
-"  -s, --standard pal|ntsc   shorthand for --mode 720x576 / 720x480\n"
-"  --pal / --ntsc            same\n"
+"                             720x512 | 720x608. Routes to the matching\n"
+"                             device and fixes the capture standard.\n"
+"  -s, --standard auto|pal|ntsc\n"
+"                             default auto: detect the source (720x480\n"
+"                             NTSC / 720x576 PAL) and follow it if it\n"
+"                             changes mid-stream. pal/ntsc = --mode\n"
+"                             720x576 / 720x480, no switching.\n"
+"  --pal / --ntsc            same as --standard pal / ntsc\n"
 "  -i, --input composite|svideo\n"
 "                             input select (default: composite)\n"
 "  --sink akvcam|loopback    force the sink (default: akvcam if\n"
@@ -98,6 +158,10 @@ int main(int argc, char **argv)
     gvusb2_standard std;
     gvusb2_input input = GVUSB2_COMPOSITE;
     const char *loopdev = NULL;   /* default: auto-route by mode/sink */
+    const char *user_dev = NULL;  /* -d / --output-node override */
+    int auto_std = 1;
+    struct std_watch watch = { 0 };
+    gvusb2_standard now_std;
     uint32_t fourcc = V4L2_PIX_FMT_UYVY;   /* verified vs kernel dump 2026-11-03 */
     int sink_forced = 0;
     long want_seconds = 0;
@@ -112,6 +176,7 @@ int main(int argc, char **argv)
     while ((opt = getopt_long(argc, argv, "m:s:i:d:f:t:h", opts, NULL)) != -1) {
         switch (opt) {
         case 'm':
+            auto_std = 0;
             if (!(g_mode = find_mode(optarg))) {
                 fprintf(stderr, "bad --mode '%s' (valid: " MODE_NAMES ")\n",
                         optarg);
@@ -119,18 +184,20 @@ int main(int argc, char **argv)
             }
             break;
         case 's':
+            auto_std = 0;
             if (!strcmp(optarg, "pal")) g_mode = find_mode("720x576");
             else if (!strcmp(optarg, "ntsc")) g_mode = find_mode("720x480");
+            else if (!strcmp(optarg, "auto")) auto_std = 1;
             else { fprintf(stderr, "bad --standard\n"); return 2; }
             break;
-        case 7:  g_mode = find_mode("720x576"); break;   /* --pal */
-        case 8:  g_mode = find_mode("720x480"); break;   /* --ntsc */
+        case 7:  g_mode = find_mode("720x576"); auto_std = 0; break;
+        case 8:  g_mode = find_mode("720x480"); auto_std = 0; break;
         case 'i':
             if (!strcmp(optarg, "composite")) input = GVUSB2_COMPOSITE;
             else if (!strcmp(optarg, "svideo")) input = GVUSB2_SVIDEO;
             else { fprintf(stderr, "bad --input\n"); return 2; }
             break;
-        case 'd': loopdev = optarg; break;
+        case 'd': user_dev = optarg; break;
         case 'f':
             if (!strcmp(optarg, "uyvy")) fourcc = V4L2_PIX_FMT_UYVY;
             else if (!strcmp(optarg, "yuyv")) fourcc = V4L2_PIX_FMT_YUYV;
@@ -144,7 +211,7 @@ int main(int argc, char **argv)
             sink_forced = 1;
             break;
         case 11: /* --output-node */
-            loopdev = optarg;
+            user_dev = optarg;
             break;
         case 1:  have_bright = 1;    bright = atoi(optarg); break;
         case 2:  have_contrast = 1;  contrast = atoi(optarg); break;
@@ -160,9 +227,8 @@ int main(int argc, char **argv)
     signal(SIGTERM, on_sig);
     signal(SIGPIPE, SIG_IGN);
 
-    /* the mode determines the capture standard */
+    /* the mode determines the capture standard (auto may change it) */
     std = g_mode->ntsc ? GVUSB2_NTSC : GVUSB2_PAL;
-    loopdev = sink_route(sink_forced, loopdev);
 
     r = gvusb2_open(&ctx);
     if (r) {
@@ -177,6 +243,15 @@ int main(int argc, char **argv)
         gvusb2_close(ctx);
         return 1;
     }
+    if (auto_std) {
+        if (auto_standard("gvusb2-webcam", ctx, &std) < 0) {
+            gvusb2_close(ctx);
+            return 1;
+        }
+        g_mode = native_mode(std);
+    }
+    loopdev = sink_route(sink_forced, user_dev);
+
     if (have_bright)   gvusb2_set_brightness(ctx, bright);
     if (have_contrast) gvusb2_set_contrast(ctx, contrast);
     if (have_sat)      gvusb2_set_saturation(ctx, sat);
@@ -196,21 +271,10 @@ int main(int argc, char **argv)
         gvusb2_close(ctx);
         return 1;
     }
-    if (g_sink == SINK_AKVCAM)
-        fourcc = V4L2_PIX_FMT_RGB24;
-
-    fprintf(stderr, "gvusb2-webcam: GV-USB2 -> %s (\"GV-USB2 %s\"), "
-                    "%dx%d @ %s fps (%s), fourcc %c%c%c%c, %s input "
-                    "(Ctrl-C to stop)\n",
-            loopdev, g_mode->name, g_mode->w, g_mode->h,
-            g_mode->ntsc ? "29.97" : "25", g_mode->ntsc ? "59.94i" : "50i",
-            (char)(fourcc & 0xff), (char)((fourcc >> 8) & 0xff),
-            (char)((fourcc >> 16) & 0xff), (char)((fourcc >> 24) & 0xff),
-            input == GVUSB2_SVIDEO ? "S-Video" : "composite");
-    if (g_mode->vbi)
-        fprintf(stderr, "  note: %s needs the VBI window — extra lines "
-                        "carry black until the VBI work lands\n",
-                g_mode->name);
+    banner(loopdev, fourcc, input);
+    if (auto_std)
+        fprintf(stderr, "  auto standard: will follow the source "
+                        "(Ctrl-C to stop)\n");
 
     warn_signal("gvusb2-webcam", ctx, std);
     t_start = t_last_report = time(NULL);
@@ -224,6 +288,24 @@ int main(int argc, char **argv)
         if (stream_dead("gvusb2-webcam", ctx)) {
             dead = 1;
             break;
+        }
+        /* ~1 s (2 polls) of a locked source of the other standard */
+        if (std_changed(ctx, std, &watch, 2, &now_std)) {
+            if (!auto_std) {
+                fprintf(stderr, "gvusb2-webcam: WARNING: source is now %s "
+                                "but the mode is fixed to %s\n",
+                        std_name(now_std), g_mode->name);
+            } else {
+                fprintf(stderr, "gvusb2-webcam: source changed to %s — "
+                                "switching\n", std_name(now_std));
+                if (switch_standard(ctx, now_std, sink_forced, user_dev,
+                                    fourcc, &loopdev) < 0) {
+                    dead = 1;
+                    break;
+                }
+                std = now_std;
+                banner(loopdev, fourcc, input);
+            }
         }
         if (now - t_last_report >= 10) {
             gvusb2_signal sig;

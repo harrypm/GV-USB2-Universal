@@ -60,6 +60,28 @@ Full session history: `logs/prompt-readme.md`.
 - Hardware re-check today had a black input (Y~16): pipeline verified,
   picture not. Re-check akvcam colours on live bars (RGB range changed).
 
+## NTSC fix + auto standard (2026-12-02, third part)
+
+- **NTSC had never worked on the userspace path** (same on 6c18588 and every
+  later build): with a real NTSC source the bridge sent one status packet then
+  only empty iso packets. "NTSC complete" above was never validated against a
+  real 60 Hz source. Cause: set_std's mainline crop window (VDELAY 0x12 /
+  VACTIVE 0xf0 / HDELAY 0x0f / HACTIVE 0xd0). Fix: NTSC stream start writes
+  the kernel's constants (CROP_HI&=0x0f, 08=13, 09=f4, 0a=12, 0b=d2) — live
+  result: 29.97 fps, 60 status/s, 691200 B/frame, 100% bars correct colours.
+  PAL keeps NOT applying them (that override is what broke PAL).
+- **Auto standard** (default in capture + webcam): gvusb2_detect_standard()
+  (lock, then STATUS1 DET50 -> PAL/NTSC; works whatever standard is set).
+  Webcam follows mid-stream changes (2 polls ~1 s debounce): stop, retune,
+  re-route to the matching sink (loopback: 720x480 = /dev/video5, 720x576 =
+  /dev/video7), restart. Capture stops on a mid-stream change (raw dump can't
+  change frame size). --pal/--ntsc/--mode disable switching (warn only).
+  Mid-stream switching NOT yet hardware-tested (needs a source change).
+- OBS showed no device because no sink module was loaded (v4l2loopback /
+  akvcam) and gvusb2-webcam was not running — the GV-USB2 is not UVC.
+- GVUSB2_DEBUG's 1536-register bridge dump hung >60 s (killed) — avoid it
+  after streaming; it matches the documented wedge pattern.
+
 ## Robustness pass (2026-12-02, second part)
 
 - **Delivery thread**: the user callback no longer runs on the libusb event
@@ -109,6 +131,8 @@ Full session history: `logs/prompt-readme.md`.
 
 ## Known issues / gotchas
 
+- (2026-12-02) The NTSC "complete" claim was wrong until the NTSC crop fix
+  above; NTSC 720x480 is now verified on a real source.
 - **480 of 576 PAL lines delivered** in our pipeline (240/field); kernel delivers 576
   (288/field, VBI-inclusive). INVESTIGATED TO EXHAUSTION 2026-11-03: crop override
   removal, kernel-clamped values, settle time, SDT sweep, bridge 0x0103 sweep,

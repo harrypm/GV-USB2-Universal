@@ -204,9 +204,33 @@ int gvusb2_tw9910_stream_start(gvusb2_ctx *c)
      * 240 lines/field (480 of 576) and clearing the 288-line bit.
      * Verified by register dumps: v5 post-setup state was the correct
      * PAL window; post-stream-start was the broken override.
-     * gvusb2_tw9910_set_std() already programs the right window per
-     * standard, so stream start must NOT touch the crop regs.
+     * gvusb2_tw9910_set_std() already programs the right PAL window,
+     * so for PAL stream start must NOT touch the crop regs.
+     *
+     * NTSC is the opposite (verified live 2026-12-02 on a real NTSC
+     * source): with set_std's mainline window (VDELAY 18 / VACTIVE 240
+     * / HDELAY 0x0f / HACTIVE 0xd0) the bridge emits one status packet
+     * and then only empty iso packets — zero frames, ever. Writing the
+     * kernel's stream-start constants brings NTSC up at once: 29.97
+     * fps, 60 status pkts/s, 691200 B (full 720x480) per frame.
      */
+    if (c->std == GVUSB2_NTSC) {
+        static const struct tw_regval ntsc_crop[] = {
+            { TW_VDELAY_LO,  0x13 },
+            { TW_VACTIVE_LO, 0xf4 },
+            { TW_HDELAY_LO,  0x12 },
+            { TW_HACTIVE_LO, 0xd2 },
+            { 0xff, 0xff }
+        };
+        const struct tw_regval *t;
+
+        r = gvusb2_tw_set_mask(c, TW_CROP_HI, 0xf0, 0x00);  /* &= 0x0f */
+        if (r) return r;
+        for (t = ntsc_crop; t->reg != 0xff; t++) {
+            r = gvusb2_tw_write(c, t->reg, t->val);
+            if (r) return r;
+        }
+    }
 
     /* tw9910_s_stream(1): OEN_TRI_SEL = all on, then power up */
     r = gvusb2_tw_set_mask(c, TW_OPFORM, 0x07, 0x00);

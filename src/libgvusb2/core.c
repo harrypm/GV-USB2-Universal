@@ -3,6 +3,7 @@
  * libgvusb2 core: device discovery, open/claim, setup orchestration.
  */
 #include <stdarg.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,6 +54,7 @@ const char *gvusb2_strerror(int code)
     case GVUSB2_ERR_USB:          return "USB error";
     case GVUSB2_ERR_INVALID:      return "invalid argument or device response";
     case GVUSB2_ERR_DISCONNECTED: return "GV-USB2 disconnected";
+    case GVUSB2_ERR_NO_SIGNAL:    return "no video signal on the input";
     default:                      return "unknown error";
     }
 }
@@ -510,4 +512,27 @@ int gvusb2_get_signal(gvusb2_ctx *ctx, gvusb2_signal *out)
                   (st & TW_ST1_VLOCK);
     out->is_50hz = !!(st & TW_ST1_DET50);
     return GVUSB2_OK;
+}
+
+int gvusb2_detect_standard(gvusb2_ctx *ctx, int timeout_ms,
+                           gvusb2_standard *out)
+{
+    gvusb2_signal sig;
+    int waited, r;
+
+    for (waited = 0;; waited += 10) {
+        r = gvusb2_get_signal(ctx, &sig);
+        if (r)
+            return r;
+        if (sig.locked) {
+            *out = sig.is_50hz ? GVUSB2_PAL : GVUSB2_NTSC;
+            return GVUSB2_OK;
+        }
+        if (waited >= timeout_ms)
+            break;
+        usleep(10000);
+    }
+    gvusb2_set_err(ctx, "no locked signal within %d ms (STATUS1=0x%02x)",
+                   timeout_ms, sig.raw);
+    return GVUSB2_ERR_NO_SIGNAL;
 }
