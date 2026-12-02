@@ -86,7 +86,8 @@ int main(int argc, char **argv)
     gvusb2_stats st;
     time_t t_last;
     char line[256];
-    int r, w, h, fps;
+    gvusb2_format vf;
+    int r, w, h;
     int i;
 
     for (i = 1; i < argc; i++) {
@@ -120,7 +121,9 @@ int main(int argc, char **argv)
         gvusb2_close(ctx);
         return 1;
     }
-    gvusb2_get_format(ctx, &w, &h, &fps);
+    gvusb2_get_format(ctx, &vf);
+    w = vf.width;
+    h = vf.height;
 
     g_fd = open(loopdev, O_RDWR | O_NONBLOCK);
     if (g_fd < 0) {

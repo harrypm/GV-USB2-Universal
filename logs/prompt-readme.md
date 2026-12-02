@@ -539,3 +539,21 @@ Prompts: "cleanup and improve GV-USB2 universal"; "cleanup, commit, update notes
   content NOT verified). Webcam sinks not exercised (no modules loaded).
 - Disk: removed ~2.15 GB of experiment .yuv dumps; kept pal_cvbs_live.yuv,
   ref_kernel_pal.yuv and all image/log evidence.
+
+## Session — 2026-12-02 (cont.) — robustness: delivery thread, unplug, signal, rates, tests
+Prompt: "1-4 and NTSC should be 29.97 / PAL 25 fps interlaced as 59.94i and 50i".
+- Live STATUS1 read (PAL source): 0x01 right after setup, 0x69/0x79 once locked ->
+  bit layout VDLOSS/HLOCK/SLOCK/FIELD/VLOCK/-/MONO/DET50. Our "HLOCK" poll had been
+  testing DET50. Fixed to HLOCK+VLOCK with video present; settle kept.
+- Library split: assemble.c / deliver.c / stream.c. New API: gvusb2_check_stream,
+  gvusb2_get_signal, gvusb2_format (exact rational rates + 59.94i/50i labels),
+  stats.cb_dropped, GVUSB2_ERR_DISCONNECTED.
+- Tests: `make check` (2 suites); mutation-verified (broken interlace step and
+  broken drop counter both caught); ASan/UBSan + TSan clean.
+- Hardware: PAL 6 s capture 0 errors, picture stats identical; A/B vs HEAD 4 s:
+  99 vs 99 frames (startup +0.2 s for real lock wait). --ntsc on PAL source warns
+  "source looks like 50 Hz (PAL)"; 0 frames — same on old build (pre-existing).
+  Port reset mid-capture (gvusb2-kattach --reset): "GV-USB2 disconnected — stopping",
+  rc=1, device OK after. TSan-instrumented live capture: no reports.
+- Found: `make CFLAGS=...` dropped the Makefile's include flags (an earlier strict
+  check in this session was invalid as a result) -> `override CFLAGS +=`.

@@ -32,6 +32,9 @@
 /* TW9910 I2C address */
 #define GVUSB2_TW9910_ADDR     0x44
 
+/* frame buffers rotated between assembler, ready slot and consumer */
+#define GVUSB2_NBUF 3
+
 struct gvusb2_ctx {
     libusb_context       *usb;
     libusb_device_handle *dh;
@@ -41,28 +44,45 @@ struct gvusb2_ctx {
     int                   audio_alt;
     int                   audio_claimed; /* interface 2 claimed + alt set */
 
-    int                   width, height, fps;
+    gvusb2_format         fmt;
     gvusb2_standard       std;
     gvusb2_input          input;
     int                   tw9910_rev;    /* TW9910 silicon revision, 0 or 1 */
     int                   debug;         /* GVUSB2_DEBUG set at open time */
 
-    /* streaming state (fields guarded by 'lock' where noted) */
+    /* 'lock' guards: streaming, live_transfers, disconnected, stats,
+     * and the delivery hand-off fields below */
+    pthread_mutex_t       lock;
+    pthread_mutex_t       i2c_lock;      /* serialises multi-step I2C ops */
+
+    /* USB streaming */
     int                   streaming;
     int                   live_transfers;
+    int                   disconnected;  /* a transfer saw NO_DEVICE */
     pthread_t             event_thread;
     int                   thread_started;
-    pthread_mutex_t       lock;
     int                   n_xfers;       /* runtime URB geometry */
     int                   n_pkts;
     struct libusb_transfer *xfers[GVUSB2_MAX_TRANSFERS];
     uint8_t               *bufs[GVUSB2_MAX_TRANSFERS];
-    gvusb2_frame_cb       cb;            /* event thread only */
-    void                 *cb_user;       /* event thread only */
+
+    /* delivery (deliver.c): the event thread assembles into
+     * fbuf[asm_idx]; a finished frame is swapped into the ready slot
+     * and the worker thread swaps it out to call the user callback.
+     * A slow consumer therefore never blocks USB event handling. */
+    uint8_t              *fbuf[GVUSB2_NBUF];
+    int                   asm_idx, ready_idx, work_idx;
+    int                   ready_pending;
+    int                   worker_quit;
+    int                   worker_started;
+    pthread_t             worker;
+    pthread_cond_t        cond;
+    gvusb2_frame_cb       cb;
+    void                 *cb_user;
 
     /* frame assembler — faithful port of the kernel driver's logic;
      * touched only from the event thread while streaming */
-    uint8_t              *frame;
+    uint8_t              *frame;         /* == fbuf[asm_idx] */
     size_t                frame_len;
     size_t                f_pos;
     size_t                f_line;
@@ -72,7 +92,7 @@ struct gvusb2_ctx {
 
     gvusb2_stats          stats;         /* guarded by 'lock' */
     gvusb2_stats          pend;          /* event thread only; folded into
-                                            'stats' once per transfer */
+                                            'stats' by gvusb2_stats_flush */
     char                  err[256];
 };
 
@@ -100,9 +120,32 @@ int gvusb2_tw9910_set_input(gvusb2_ctx *c, gvusb2_input in);
 int gvusb2_tw9910_stream_start(gvusb2_ctx *c);
 int gvusb2_tw9910_stream_stop(gvusb2_ctx *c);
 
+/* tw9910.c — STATUS1 (0x01) bits, verified live 2026-12-02 (0x69 on a
+ * locked PAL source: HLOCK|SLOCK|VLOCK|DET50, FIELD toggling) */
+#define TW_ST1_VDLOSS  0x80   /* no video input */
+#define TW_ST1_HLOCK   0x40
+#define TW_ST1_SLOCK   0x20   /* subcarrier lock */
+#define TW_ST1_FIELD   0x10
+#define TW_ST1_VLOCK   0x08
+#define TW_ST1_MONO    0x02
+#define TW_ST1_DET50   0x01   /* 50 Hz source detected */
+
 /* stream.c */
 int  gvusb2_stream_submit_all(gvusb2_ctx *c);
 void gvusb2_stream_free_all(gvusb2_ctx *c);
+
+/* assemble.c — iso payload -> frames (event thread) */
+void gvusb2_asm_reset(gvusb2_ctx *c);
+void gvusb2_asm_packet(gvusb2_ctx *c, const uint8_t *buf, int len);
+void gvusb2_stats_flush(gvusb2_ctx *c);
+void gvusb2_fill_black(uint8_t *p, size_t len);
+
+/* deliver.c — triple-buffered hand-off to the consumer thread */
+int  gvusb2_bufs_alloc(gvusb2_ctx *c, size_t len);
+void gvusb2_bufs_free(gvusb2_ctx *c);
+void gvusb2_frame_ready(gvusb2_ctx *c);           /* event thread */
+int  gvusb2_worker_start(gvusb2_ctx *c);
+void gvusb2_worker_stop(gvusb2_ctx *c);
 
 void gvusb2_set_err(gvusb2_ctx *c, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));

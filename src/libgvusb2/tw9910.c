@@ -9,6 +9,7 @@
  * (drivers/media/i2c/tw9910.c).
  */
 #include <stddef.h>
+#include <stdio.h>
 #include <unistd.h>
 
 #include "internal.h"
@@ -16,7 +17,7 @@
 /* TW9910 registers (names follow the mainline driver) */
 enum {
     TW_ID         = 0x00,  /* Product ID Code */
-    TW_STATUS1    = 0x01,  /* Chip Status I (bit0 = HLOCK) */
+    TW_STATUS1    = 0x01,  /* Chip Status I (TW_ST1_* in internal.h) */
     TW_INFORM     = 0x02,  /* Input Format */
     TW_OPFORM     = 0x03,  /* Output Format Control */
     TW_OUTCTR1    = 0x05,  /* Output Control I */
@@ -158,35 +159,38 @@ int gvusb2_tw9910_stream_start(gvusb2_ctx *c)
     int r;
 
     /*
-     * HLOCK wait (A/B diff insight, 2026-11-03): the kernel driver
-     * streams seconds after probe, by which time the TW9910 has
-     * HLOCK'd (STATUS1 bit0). In that locked state the chip CLAMPS
-     * our crop constants to the geometry it supports (13->12,
-     * f4->f0, 12->0a, d2->d0) — and produces live chroma. Writing
-     * the clamped values directly in an UNLOCKED state produced
-     * zero frames. So: wait for HLOCK, then send the ORIGINAL
-     * kernel constants and let the chip clamp them itself.
+     * Sync-lock wait, then settle (A/B diff insight, 2026-11-03): the
+     * kernel driver streams seconds after probe, by which time the
+     * decoder has locked and its auto standard detection has settled;
+     * streaming earlier killed chroma / gave NTSC geometry.
+     *
+     * Fixed 2026-12-02: this loop used to test STATUS1 bit0, which is
+     * DET50 (50 Hz detected), not HLOCK — on PAL it passed instantly,
+     * so only the settle delay below did the work, and an NTSC source
+     * always waited out the full timeout. It now waits for a real
+     * HLOCK+VLOCK with video present (live register read: 0x01 -> 0x69
+     * within ~300 ms of setup on a PAL source). Without a signal it
+     * gives up after ~1 s and streams anyway (the device free-runs);
+     * callers can report that via gvusb2_get_signal().
      */
     {
-        int i;
-        uint8_t st;
+        const uint8_t want = TW_ST1_HLOCK | TW_ST1_VLOCK;
+        int i, locked = 0;
+        uint8_t st = 0;
+
         for (i = 0; i < 200; i++) {          /* up to ~1 s */
             if (gvusb2_tw_read(c, TW_STATUS1, &st) != GVUSB2_OK)
                 break;
-            if (st & 0x01)                   /* HLOCK */
+            if (!(st & TW_ST1_VDLOSS) && (st & want) == want) {
+                locked = 1;
                 break;
+            }
             usleep(5000);
         }
-        /*
-         * Standard-recognition settle: HLOCK arrives quickly, but
-         * the chip's auto standard detection (SDT=0x97) needs more
-         * fields to settle on PAL. The kernel driver streams seconds
-         * after probe and gets 576-line frames; writing crop regs
-         * immediately after HLOCK got us 480 (NTSC geometry) and the
-         * chip did not clamp our values (2026-11-03 A/B). Give the
-         * recognizer the extra time the kernel implicitly provides.
-         */
-        usleep(700000);
+        if (c->debug)
+            fprintf(stderr, "gvusb2: decoder %s (STATUS1=0x%02x)\n",
+                    locked ? "locked" : "NOT locked — no signal?", st);
+        usleep(700000);                      /* standard-detect settle */
     }
 
     /*

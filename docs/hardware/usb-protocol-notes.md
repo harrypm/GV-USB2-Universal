@@ -92,6 +92,11 @@ From `gvusb2-v4l2.c` (+ in-tree tw9910 subdev driver for standard/stream ops):
 - Custom bridge crop controls (V4L2 driver): vertical start → bridge
   `0x0112=v, 0x0113=0, 0x0116=v+0xf0, 0x0117=0`; horizontal start → bridge
   `0x0110=v, 0x0111=0, 0x0114=v+0xa0, 0x0115=0x05`.
+- Status, reg `0x01` (STATUS1) — bit layout verified live 2026-12-02 (`0x69` on
+  a locked PAL source, bit4 toggling):
+  bit7 VDLOSS (no video) · bit6 HLOCK · bit5 SLOCK (subcarrier) · bit4 FIELD ·
+  bit3 VLOCK · bit1 MONO · bit0 DET50 (50 Hz source). Note bit0 is **not**
+  HLOCK (an earlier assumption in our code; see dev notes).
 - Standards: NTSC-M (720x480) and PAL-B (720x576) both supported by the driver;
   official I-O DATA spec lists NTSC only — PAL works in practice
   (AmaRecTV/aaproductions PAL users). **[verify on HW]** for this unit.
@@ -123,12 +128,12 @@ From `gvusb2-v4l2.c` (+ in-tree tw9910 subdev driver for standard/stream ops):
   - Else → **data packet**: `data[1]` = rolling counter (mod 64) for
     drop/desync detection; **4-byte header**; payload = `data[4 .. len)` —
     continuous YUYV scanline bytes (line-based, no per-packet alignment).
-- Frame format: YUYV 4:2:2, `720*480*2` bytes @ 29.97 fps (NTSC) or `720*576*2`
-  @ 25 fps (PAL); two interlaced fields; kernel driver reports
-  `V4L2_FIELD_INTERLACED`. **Byte order VERIFIED as YUYV on hardware
-  (2026-11-03)** — luma occupies even byte offsets (std 47.7 vs 0.4 in
-  free-run data); the Isaac-Lozano kernel driver's UYVY label is a
-  mislabel, the Windows driver's YUY2 label is correct.
+- Frame format: **UYVY** 4:2:2, two woven fields per frame:
+  NTSC `720*480*2` bytes @ 30000/1001 = 29.97 fps (59.94 fields/s, "59.94i");
+  PAL `720*576*2` bytes @ 25 fps (50 fields/s, "50i"). Kernel driver reports
+  `V4L2_FIELD_INTERLACED`. Byte order: UYVY, verified on live colour bars
+  2026-11-03 (the Isaac-Lozano label is right). An earlier "YUYV" verdict
+  came from free-run data with dead chroma and was wrong.
 - Bandwidth: ~21 MB/s payload — nearly the whole practical hi-speed isochronous
   budget; device must be on a (root) hi-speed port, not a shared hub.
 

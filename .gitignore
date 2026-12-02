@@ -47,3 +47,5 @@ modules.order
 
 # Rust (if bindings are added later)
 **/*.rs.bk
+/tests/test-*
+!/tests/test-*.c

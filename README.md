@@ -19,9 +19,9 @@ raw capture CLI.
   so it needs a driver to appear as a camera anywhere)
 - Silicon: STK1150 USB bridge (register-compatible with the STK1160; no public datasheet
   for the STK1150) + Toshiba TW9910 NTSC/PAL video decoder at I2C address `0x44`
-- Video output: 8-bit YUV 4:2:2 (YUYV / YUY2), 720x480 @ 29.97 fps (NTSC) or 720x576 @
-  25 fps (PAL — works in practice and in existing drivers despite the official spec
-  listing NTSC only), interlaced (480i / 576i)
+- Video output: 8-bit YUV 4:2:2 (UYVY on the wire), interlaced: 720x480 @ 29.97 fps
+  (NTSC, 59.94i) or 720x576 @ 25 fps (PAL, 50i — works in practice and in existing
+  drivers despite the official spec listing NTSC only)
 - Audio output: raw S16LE, 48 kHz stereo, on a second isochronous USB endpoint
 - Inputs: composite + S-Video, stereo RCA line-in
 - Bandwidth: high-bandwidth isochronous (~21 MB/s) — plug into a hi-speed root port,
@@ -69,6 +69,7 @@ Rationale and alternatives are documented in [docs/PLAN.md](docs/PLAN.md).
 ```bash
 sudo apt install build-essential pkg-config libusb-1.0-0-dev
 make                                   # libgvusb2.a + all tools
+make check                             # offline unit tests (no device needed)
 ./gvusb2-capture --pal -t 10 -o out.yuv
 ./gvusb2-webcam --mode 720x576         # akvcam if loaded, else v4l2loopback
 ```

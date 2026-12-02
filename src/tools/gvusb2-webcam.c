@@ -23,6 +23,7 @@
 
 #include "../libgvusb2/gvusb2.h"
 #include "webcam-shared.h"
+#include "tool-common.h"
 
 static volatile sig_atomic_t g_stop = 0;
 
@@ -105,7 +106,7 @@ int main(int argc, char **argv)
     int bright = 0, contrast = 0, sat = 0, hue = 0, sharp = 0;
     gvusb2_stats st;
     time_t t_start, t_last_report;
-    int r;
+    int r, dead = 0;
     int opt;
 
     while ((opt = getopt_long(argc, argv, "m:s:i:d:f:t:h", opts, NULL)) != -1) {
@@ -199,8 +200,10 @@ int main(int argc, char **argv)
         fourcc = V4L2_PIX_FMT_RGB24;
 
     fprintf(stderr, "gvusb2-webcam: GV-USB2 -> %s (\"GV-USB2 %s\"), "
-                    "%dx%d, fourcc %c%c%c%c, %s input (Ctrl-C to stop)\n",
+                    "%dx%d @ %s fps (%s), fourcc %c%c%c%c, %s input "
+                    "(Ctrl-C to stop)\n",
             loopdev, g_mode->name, g_mode->w, g_mode->h,
+            g_mode->ntsc ? "29.97" : "25", g_mode->ntsc ? "59.94i" : "50i",
             (char)(fourcc & 0xff), (char)((fourcc >> 8) & 0xff),
             (char)((fourcc >> 16) & 0xff), (char)((fourcc >> 24) & 0xff),
             input == GVUSB2_SVIDEO ? "S-Video" : "composite");
@@ -209,6 +212,7 @@ int main(int argc, char **argv)
                         "carry black until the VBI work lands\n",
                 g_mode->name);
 
+    warn_signal("gvusb2-webcam", ctx, std);
     t_start = t_last_report = time(NULL);
 
     while (!g_stop) {
@@ -217,16 +221,25 @@ int main(int argc, char **argv)
         if (want_seconds > 0 && (long)(now - t_start) >= want_seconds)
             break;
         usleep(500000);
+        if (stream_dead("gvusb2-webcam", ctx)) {
+            dead = 1;
+            break;
+        }
         if (now - t_last_report >= 10) {
+            gvusb2_signal sig;
+
             gvusb2_get_stats(ctx, &st);
-            fprintf(stderr, "  frames=%llu (written %llu, dropped %llu) "
-                            "desyncs=%llu iso_err=%llu urb_err=%llu\n",
+            fprintf(stderr, "  frames=%llu (written %llu, sink-dropped %llu, "
+                            "busy-dropped %llu) desyncs=%llu iso_err=%llu "
+                            "urb_err=%llu signal=%s\n",
                     (unsigned long long)st.frames,
                     (unsigned long long)g_written,
                     (unsigned long long)g_dropped,
+                    (unsigned long long)st.cb_dropped,
                     (unsigned long long)st.desyncs,
                     (unsigned long long)st.iso_errors,
-                    (unsigned long long)st.urb_errors);
+                    (unsigned long long)st.urb_errors,
+                    signal_word(ctx, &sig));
             t_last_report = now;
         }
     }
@@ -243,5 +256,5 @@ int main(int argc, char **argv)
             (unsigned long long)st.frames);
 
     gvusb2_close(ctx);
-    return 0;
+    return dead ? 1 : 0;
 }

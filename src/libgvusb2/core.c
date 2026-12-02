@@ -26,8 +26,8 @@ int gvusb2_map_usb_err(int e)
     case LIBUSB_SUCCESS:          return GVUSB2_OK;
     case LIBUSB_ERROR_ACCESS:     return GVUSB2_ERR_NO_PERM;
     case LIBUSB_ERROR_BUSY:       return GVUSB2_ERR_BUSY;
-    case LIBUSB_ERROR_NOT_FOUND:
-    case LIBUSB_ERROR_NO_DEVICE:  return GVUSB2_ERR_NOT_FOUND;
+    case LIBUSB_ERROR_NOT_FOUND:  return GVUSB2_ERR_NOT_FOUND;
+    case LIBUSB_ERROR_NO_DEVICE:  return GVUSB2_ERR_DISCONNECTED;
     case LIBUSB_ERROR_INVALID_PARAM: return GVUSB2_ERR_INVALID;
     default:                      return GVUSB2_ERR_USB;
     }
@@ -52,39 +52,37 @@ const char *gvusb2_strerror(int code)
     case GVUSB2_ERR_I2C_TIMEOUT:  return "I2C timeout talking to the decoder";
     case GVUSB2_ERR_USB:          return "USB error";
     case GVUSB2_ERR_INVALID:      return "invalid argument or device response";
+    case GVUSB2_ERR_DISCONNECTED: return "GV-USB2 disconnected";
     default:                      return "unknown error";
     }
 }
 
-static void set_dims(gvusb2_standard std, int *w, int *h, int *fps)
-{
-    if (std == GVUSB2_NTSC) {
-        *w = 720; *h = 480; *fps = 30;   /* really 30000/1001 */
-    } else {
-        *w = 720; *h = 576; *fps = 25;
-    }
-}
+static const gvusb2_format formats[] = {
+    [GVUSB2_NTSC] = { 720, 480, 30000, 1001, 1, "29.97", "59.94i" },
+    [GVUSB2_PAL]  = { 720, 576,    25,    1, 1, "25",    "50i"    },
+};
 
-/* (re)size the assembly buffer for the current standard */
+/* (re)size the assembly buffers for a standard */
 static int apply_standard(gvusb2_ctx *c, gvusb2_standard std)
 {
-    uint8_t *buf;
-    size_t len;
+    const gvusb2_format *f = &formats[std == GVUSB2_NTSC ? GVUSB2_NTSC
+                                                         : GVUSB2_PAL];
+    int r = gvusb2_bufs_alloc(c, (size_t)f->width * (size_t)f->height * 2);
 
-    set_dims(std, &c->width, &c->height, &c->fps);
-    len = (size_t)c->width * (size_t)c->height * 2;
-    buf = realloc(c->frame, len);
-    if (!buf) {
-        free(c->frame);
-        c->frame = NULL;
-        c->frame_len = 0;
-        gvusb2_set_err(c, "frame buffer alloc failed");
-        return GVUSB2_ERR;
-    }
-    c->frame = buf;
-    c->frame_len = len;
+    if (r)
+        return r;
+    c->fmt = *f;
     c->std = std;
     return GVUSB2_OK;
+}
+
+static void ctx_free(gvusb2_ctx *c)
+{
+    gvusb2_bufs_free(c);
+    pthread_cond_destroy(&c->cond);
+    pthread_mutex_destroy(&c->i2c_lock);
+    pthread_mutex_destroy(&c->lock);
+    free(c);
 }
 
 static int discover_interfaces(gvusb2_ctx *c)
@@ -155,13 +153,14 @@ int gvusb2_open(gvusb2_ctx **out)
         return GVUSB2_ERR;
     c->video_if = c->video_alt = c->audio_if = c->audio_alt = -1;
     pthread_mutex_init(&c->lock, NULL);
+    pthread_mutex_init(&c->i2c_lock, NULL);
+    pthread_cond_init(&c->cond, NULL);
 
     c->debug = getenv("GVUSB2_DEBUG") != NULL;
 
     r = libusb_init(&c->usb);
     if (r) {
-        pthread_mutex_destroy(&c->lock);
-        free(c);
+        ctx_free(c);
         return gvusb2_map_usb_err(r);
     }
 
@@ -185,8 +184,7 @@ int gvusb2_open(gvusb2_ctx **out)
         }
         libusb_free_device_list(list, 1);
         libusb_exit(c->usb);
-        pthread_mutex_destroy(&c->lock);
-        free(c);
+        ctx_free(c);
         return found ? GVUSB2_ERR_NO_PERM : GVUSB2_ERR_NOT_FOUND;
     }
 
@@ -259,8 +257,7 @@ fail_release:
 fail:
     libusb_close(c->dh);
     libusb_exit(c->usb);
-    pthread_mutex_destroy(&c->lock);
-    free(c);
+    ctx_free(c);
     return r;
 }
 
@@ -276,11 +273,7 @@ void gvusb2_close(gvusb2_ctx *ctx)
     libusb_release_interface(ctx->dh, ctx->video_if);
     libusb_close(ctx->dh);
     libusb_exit(ctx->usb);
-    free(ctx->frame);
-    ctx->frame = NULL;
-    ctx->frame_len = 0;
-    pthread_mutex_destroy(&ctx->lock);
-    free(ctx);
+    ctx_free(ctx);
 }
 
 static int check_not_streaming(gvusb2_ctx *ctx)
@@ -499,10 +492,22 @@ void gvusb2_get_stats(const gvusb2_ctx *ctx, gvusb2_stats *out)
     pthread_mutex_unlock(&((gvusb2_ctx *)ctx)->lock);
 }
 
-void gvusb2_get_format(const gvusb2_ctx *ctx, int *width, int *height,
-                       int *fps)
+void gvusb2_get_format(const gvusb2_ctx *ctx, gvusb2_format *out)
 {
-    if (width)  *width = ctx->width;
-    if (height) *height = ctx->height;
-    if (fps)    *fps = ctx->fps;
+    *out = ctx->fmt;
+}
+
+int gvusb2_get_signal(gvusb2_ctx *ctx, gvusb2_signal *out)
+{
+    uint8_t st;
+    int r = gvusb2_tw_read(ctx, 0x01, &st);   /* STATUS1 */
+
+    if (r)
+        return r;
+    out->raw = st;
+    out->present = !(st & TW_ST1_VDLOSS);
+    out->locked = out->present && (st & TW_ST1_HLOCK) &&
+                  (st & TW_ST1_VLOCK);
+    out->is_50hz = !!(st & TW_ST1_DET50);
+    return GVUSB2_OK;
 }

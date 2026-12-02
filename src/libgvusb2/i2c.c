@@ -41,7 +41,8 @@ static int i2c_busy_wait(gvusb2_ctx *c, uint8_t wait_mask)
     return GVUSB2_ERR_I2C_TIMEOUT;
 }
 
-int gvusb2_i2c_write(gvusb2_ctx *c, uint8_t addr, uint8_t reg, uint8_t val)
+static int i2c_write_locked(gvusb2_ctx *c, uint8_t addr, uint8_t reg,
+                            uint8_t val)
 {
     int r;
 
@@ -56,7 +57,8 @@ int gvusb2_i2c_write(gvusb2_ctx *c, uint8_t addr, uint8_t reg, uint8_t val)
     return i2c_busy_wait(c, I2C_FLAG_W);
 }
 
-int gvusb2_i2c_read(gvusb2_ctx *c, uint8_t addr, uint8_t reg, uint8_t *val)
+static int i2c_read_locked(gvusb2_ctx *c, uint8_t addr, uint8_t reg,
+                           uint8_t *val)
 {
     int r;
 
@@ -69,6 +71,31 @@ int gvusb2_i2c_read(gvusb2_ctx *c, uint8_t addr, uint8_t reg, uint8_t *val)
     r = i2c_busy_wait(c, I2C_FLAG_R);
     if (r) return r;
     return gvusb2_reg_read(c, I2C_DATA_R, val);
+}
+
+/*
+ * Each transaction is several bridge register accesses; serialise them
+ * so concurrent callers (e.g. a signal poll while a procamp control is
+ * being set) cannot interleave.
+ */
+int gvusb2_i2c_write(gvusb2_ctx *c, uint8_t addr, uint8_t reg, uint8_t val)
+{
+    int r;
+
+    pthread_mutex_lock(&c->i2c_lock);
+    r = i2c_write_locked(c, addr, reg, val);
+    pthread_mutex_unlock(&c->i2c_lock);
+    return r;
+}
+
+int gvusb2_i2c_read(gvusb2_ctx *c, uint8_t addr, uint8_t reg, uint8_t *val)
+{
+    int r;
+
+    pthread_mutex_lock(&c->i2c_lock);
+    r = i2c_read_locked(c, addr, reg, val);
+    pthread_mutex_unlock(&c->i2c_lock);
+    return r;
 }
 
 /* convenience wrappers for the TW9910 at its fixed address */

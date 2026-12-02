@@ -60,17 +60,45 @@ Full session history: `logs/prompt-readme.md`.
 - Hardware re-check today had a black input (Y~16): pipeline verified,
   picture not. Re-check akvcam colours on live bars (RGB range changed).
 
+## Robustness pass (2026-12-02, second part)
+
+- **Delivery thread**: the user callback no longer runs on the libusb event
+  thread. Triple buffering (deliver.c): a slow consumer costs frames (newest
+  wins, `stats.cb_dropped`), never USB packets. Callback contract updated in
+  gvusb2.h (don't stop streaming from inside it).
+- **Unplug detection**: `gvusb2_check_stream()` -> GVUSB2_ERR_DISCONNECTED (new
+  code) / GVUSB2_ERR_USB when all transfers died. capture/webcam poll it and
+  exit 1. HW-tested via `gvusb2-kattach --reset` mid-capture: detected in
+  ~250 ms, device fine afterwards.
+- **Signal status**: `gvusb2_get_signal()` (present/locked/is_50hz from
+  STATUS1). Tools warn on no signal / unlocked / PAL-vs-NTSC mismatch and show
+  `signal=` in stats lines. I2C transactions now serialised (i2c_lock) so
+  polling is safe alongside control writes.
+- **Exact rates**: `gvusb2_get_format()` now fills a `gvusb2_format`:
+  NTSC 30000/1001 = 29.97 fps "59.94i", PAL 25/1 "50i" (was integer 30/25).
+- **Tests**: `make check` — tests/test-assembler.c (weave, split lines,
+  overflow, desync, short packets, worker drop/no-alias) and
+  tests/test-webcam-shared.c (BT.601 RGB, 640 scaling, VBI black tail).
+  Mutation-checked; clean under ASan/UBSan and TSan; live TSan capture clean.
+- Makefile: `override CFLAGS +=` so `make CFLAGS=...` keeps include paths.
+- Known (pre-existing, same on old build): capturing a PAL source with
+  `--ntsc` yields 0 frames; the tools now warn about the mismatch up front.
+
 ## Verified findings (hard data)
 
 - Wire format is **UYVY** (chroma at even byte offsets, luma at odd). Kernel driver's
   label was right; earlier "YUYV" verdict (from dead-chroma free-run data) was wrong —
   with live chroma the variance test flips. All tools now default UYVY.
 - Chroma death root cause: register *timing*. The kernel streams seconds after probe;
-  by then the TW9910 has locked (STATUS1 bit0 HLOCK) and clamps the crop constants
+  by then the TW9910 has locked and clamps the crop constants
   itself (13->12, f4->f0, 12->0a, d2->d0). Writing crop regs pre-lock either sticks
   unclamped (480-line NTSC-geometry delivery) or breaks the window entirely (0 frames
-  when writing the clamped values directly). Fix in our port: HLOCK poll + settle,
-  then send the original kernel constants.
+  when writing the clamped values directly). Fix in our port: lock poll + 700 ms
+  settle before streaming. (Correction 2026-12-02: the poll tested STATUS1 bit0,
+  which is DET50, not HLOCK — so on PAL the 700 ms settle alone did the work. It
+  now waits for real HLOCK+VLOCK; PAL output A/B-identical.)
+- TW9910 STATUS1 (0x01), verified live: bit7 VDLOSS, bit6 HLOCK, bit5 SLOCK,
+  bit4 FIELD, bit3 VLOCK, bit1 MONO, bit0 DET50. 0x69 = locked PAL source.
 - Mux0 = composite (only live input; scan verified). Input select INFORM (0x02) mask 0x3c.
 - Bridge reg 0x0103 (VBI) has no effect on delivered line count (swept 0x00-0x80).
 - Audio-ADC init (GPIO 0x30 + I2S enable) is NOT the line-count or chroma cause
@@ -115,6 +143,10 @@ Full session history: `logs/prompt-readme.md`.
 ## File map
 
 - `src/libgvusb2/` — core (reg.c/i2c.c/stk1150.c/tw9910.c/stream.c/core.c)
+- `src/libgvusb2/assemble.c` (packets -> frames), `deliver.c` (triple buffer
+  + callback thread), `stream.c` (libusb transfers, start/stop/health)
+- `tests/` — offline unit tests (`make check`)
+- `src/tools/tool-common.h` — signal/unplug reporting for capture + webcam
 - `src/tools/` — capture, webcam, tune console, mux/sdt/chroma/vbi sweeps;
   `webcam-shared.h` = mode table, transform, akvcam/loopback sinks (both
   webcam tools)

@@ -30,13 +30,36 @@ extern "C" {
 #define GVUSB2_ERR_I2C_TIMEOUT -5
 #define GVUSB2_ERR_USB         -6
 #define GVUSB2_ERR_INVALID     -7
+#define GVUSB2_ERR_DISCONNECTED -8  /* device unplugged / gone */
 
 typedef struct gvusb2_ctx gvusb2_ctx;
 
 typedef enum {
-    GVUSB2_NTSC = 0,   /* 720x480, 30000/1001 fps */
-    GVUSB2_PAL  = 1,   /* 720x576, 25 fps */
+    GVUSB2_NTSC = 0,   /* 720x480, 29.97 fps interlaced (59.94i) */
+    GVUSB2_PAL  = 1,   /* 720x576, 25 fps interlaced (50i) */
 } gvusb2_standard;
+
+/*
+ * Output format. Frames are two woven fields (interlaced): the frame
+ * rate is fps_num/fps_den, the field rate twice that.
+ *   NTSC: 30000/1001 = 29.97 fps, 59.94 fields/s  ("59.94i")
+ *   PAL :    25/1    = 25 fps,    50 fields/s     ("50i")
+ */
+typedef struct {
+    int         width, height;
+    int         fps_num, fps_den;     /* exact frame rate */
+    int         interlaced;           /* always 1 for this device */
+    const char *rate_label;           /* "29.97" or "25" */
+    const char *scan_label;           /* "59.94i" or "50i" */
+} gvusb2_format;
+
+/* Input signal state from the decoder's status register. */
+typedef struct {
+    int     present;   /* video detected on the selected input */
+    int     locked;    /* horizontal + vertical sync locked */
+    int     is_50hz;   /* source field rate is 50 Hz (PAL-family) */
+    uint8_t raw;       /* TW9910 STATUS1 */
+} gvusb2_signal;
 
 typedef enum {
     GVUSB2_COMPOSITE = 0,
@@ -51,13 +74,18 @@ typedef struct {
     uint64_t urb_errors;  /* transfers failed at URB level */
     uint64_t data_bytes;  /* total video payload bytes received on the wire */
     uint64_t status_pkts; /* total status packets received */
+    uint64_t cb_dropped;  /* frames skipped because the callback was
+                             still busy with an earlier frame */
 } gvusb2_stats;
 
 /*
- * Called from the library's event thread for every completed frame.
- * 'frame' holds frame_len bytes of packed 4:2:2 (two interlaced fields).
- * The buffer is owned by the library and reused for the next frame;
- * copy it if you need to keep it.
+ * Called from the library's delivery thread for completed frames.
+ * 'frame' holds frame_len bytes of packed UYVY 4:2:2 (two woven fields).
+ * The buffer is owned by the library and valid until the callback
+ * returns; copy it if you need to keep it. USB capture continues while
+ * the callback runs: if it is still busy when the next frame completes,
+ * only the newest frame is kept (counted in stats.cb_dropped). Do not
+ * call gvusb2_stop_streaming() from inside the callback.
  */
 typedef void (*gvusb2_frame_cb)(uint8_t *frame, size_t frame_len, void *user);
 
@@ -121,8 +149,19 @@ int gvusb2_set_sharpness(gvusb2_ctx *ctx, int v);
 int gvusb2_start_streaming(gvusb2_ctx *ctx, gvusb2_frame_cb cb, void *user);
 int gvusb2_stop_streaming(gvusb2_ctx *ctx);
 
+/*
+ * Health check for a running stream; call periodically from the app.
+ * GVUSB2_OK while healthy, GVUSB2_ERR_DISCONNECTED once the device is
+ * gone, GVUSB2_ERR_USB if every transfer has died. Either error means
+ * no more frames will arrive: stop streaming and close.
+ */
+int  gvusb2_check_stream(gvusb2_ctx *ctx);
+
+/* Read the decoder's input-signal status (works while streaming). */
+int  gvusb2_get_signal(gvusb2_ctx *ctx, gvusb2_signal *out);
+
 void gvusb2_get_stats(const gvusb2_ctx *ctx, gvusb2_stats *out);
-void gvusb2_get_format(const gvusb2_ctx *ctx, int *width, int *height, int *fps);
+void gvusb2_get_format(const gvusb2_ctx *ctx, gvusb2_format *out);
 const char *gvusb2_last_error(const gvusb2_ctx *ctx);
 const char *gvusb2_strerror(int code);
 

@@ -5,8 +5,8 @@
  *
  * The dump is headerless packed UYVY 4:2:2 (byte order verified
  * against the kernel driver's register dump on live bars
- * 2026-11-03), two interlaced fields per frame, 720x480 (NTSC)
- * or 720x576 (PAL).
+ * 2026-11-03), two woven fields per frame: 720x480 at 29.97 fps
+ * (NTSC, 59.94i) or 720x576 at 25 fps (PAL, 50i).
  */
 #include <signal.h>
 #include <stdio.h>
@@ -18,6 +18,7 @@
 #include <getopt.h>
 
 #include "../libgvusb2/gvusb2.h"
+#include "tool-common.h"
 
 static volatile sig_atomic_t g_stop = 0;
 static FILE *g_out = NULL;
@@ -70,8 +71,10 @@ static void usage(FILE *f)
 "\n"
 "Examples:\n"
 "  gvusb2-capture --pal --frames 750 -o captures/pal.yuv\n"
-"  gvusb2-capture --ntsc -t 10 - | ffplay -f rawvideo -pixel_format uyvy422 \\\n"
-"      -video_size 720x480 -framerate 30000/1001 -\n");
+"  gvusb2-capture --ntsc -t 10 | ffplay -f rawvideo -pixel_format uyvy422 \\\n"
+"      -video_size 720x480 -framerate 30000/1001 -vf yadif -\n"
+"\n"
+"Output is interlaced: NTSC 29.97 fps (59.94i), PAL 25 fps (50i).\n");
 }
 
 int main(int argc, char **argv)
@@ -102,7 +105,10 @@ int main(int argc, char **argv)
     int have_bright = 0, have_contrast = 0, have_sat = 0, have_hue = 0,
         have_sharp = 0;
     int bright = 0, contrast = 0, sat = 0, hue = 0, sharp = 0;
-    int r, w, h, fps;
+    gvusb2_format vf;
+    gvusb2_signal sig;
+    size_t frame_size;
+    int r, dead = 0;
     gvusb2_stats st;
     time_t t_start, t_last_stats;
     int opt;
@@ -160,11 +166,13 @@ int main(int argc, char **argv)
     if (have_hue)      gvusb2_set_hue(ctx, hue);
     if (have_sharp)    gvusb2_set_sharpness(ctx, sharp);
 
-    gvusb2_get_format(ctx, &w, &h, &fps);
-    fprintf(stderr, "gvusb2-capture: %dx%d @ %s fps, %s input, "
-                    "frame size %d bytes\n",
-            w, h, std == GVUSB2_NTSC ? "30000/1001" : "25",
-            input == GVUSB2_SVIDEO ? "S-Video" : "composite", w * h * 2);
+    gvusb2_get_format(ctx, &vf);
+    frame_size = (size_t)vf.width * (size_t)vf.height * 2;
+    fprintf(stderr, "gvusb2-capture: %dx%d @ %s fps (%s, %d/%d), %s input, "
+                    "frame size %zu bytes\n",
+            vf.width, vf.height, vf.rate_label, vf.scan_label, vf.fps_num,
+            vf.fps_den, input == GVUSB2_SVIDEO ? "S-Video" : "composite",
+            frame_size);
 
     if (!strcmp(outpath, "-")) {
         if (isatty(fileno(stdout))) {
@@ -194,12 +202,17 @@ int main(int argc, char **argv)
     }
 
     t_start = t_last_stats = time(NULL);
+    warn_signal("gvusb2-capture", ctx, std);
     fprintf(stderr, "gvusb2-capture: streaming (Ctrl-C to stop)...\n");
 
     while (!g_stop) {
         time_t now;
 
         usleep(250000);
+        if (stream_dead("gvusb2-capture", ctx)) {
+            dead = 1;
+            break;
+        }
         gvusb2_get_stats(ctx, &st);
 
         if (want_frames > 0 && (long)st.frames >= want_frames)
@@ -210,13 +223,15 @@ int main(int argc, char **argv)
             break;
         if (stats_interval > 0 && now - t_last_stats >= stats_interval) {
             fprintf(stderr,
-                    "  frames=%llu desyncs=%llu overflows=%llu "
-                    "iso_err=%llu urb_err=%llu\n",
+                    "  frames=%llu dropped=%llu desyncs=%llu "
+                    "overflows=%llu iso_err=%llu urb_err=%llu signal=%s\n",
                     (unsigned long long)st.frames,
+                    (unsigned long long)st.cb_dropped,
                     (unsigned long long)st.desyncs,
                     (unsigned long long)st.overflows,
                     (unsigned long long)st.iso_errors,
-                    (unsigned long long)st.urb_errors);
+                    (unsigned long long)st.urb_errors,
+                    signal_word(ctx, &sig));
             t_last_stats = now;
         }
     }
@@ -231,22 +246,23 @@ int main(int argc, char **argv)
 
     fprintf(stderr,
             "gvusb2-capture: done — %llu frames (%llu bytes) written, "
-            "frame size %d\n"
-            "  stats: frames=%llu desyncs=%llu overflows=%llu "
+            "frame size %zu\n"
+            "  stats: frames=%llu dropped=%llu desyncs=%llu overflows=%llu "
             "iso_err=%llu urb_err=%llu\n",
             (unsigned long long)g_written,
-            (unsigned long long)g_written * (uint64_t)(w * h * 2),
-            w * h * 2,
+            (unsigned long long)(g_written * frame_size),
+            frame_size,
             (unsigned long long)st.frames,
+            (unsigned long long)st.cb_dropped,
             (unsigned long long)st.desyncs,
             (unsigned long long)st.overflows,
             (unsigned long long)st.iso_errors,
             (unsigned long long)st.urb_errors);
 
-    if (g_written == 0)
+    if (g_written == 0 && !dead)
         fprintf(stderr, "gvusb2-capture: WARNING: no frames captured — "
-                        "no signal on the input, or device issue?\n");
+                        "device issue?\n");
 
     gvusb2_close(ctx);
-    return g_out_failed ? 1 : 0;
+    return (g_out_failed || dead) ? 1 : 0;
 }

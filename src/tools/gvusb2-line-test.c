@@ -81,7 +81,8 @@ int main(int argc, char **argv)
 {
     gvusb2_ctx *ctx = NULL;
     const char *prefix = "/tmp/line";
-    int fps, r, i, phase = 0, first = 1;
+    gvusb2_format vf;
+    int r, i, phase = 0, first = 1;
     gvusb2_stats s0, s1;
 
     for (i = 1; i < argc; i++) {
@@ -103,13 +104,16 @@ int main(int argc, char **argv)
     r = gvusb2_setup(ctx, GVUSB2_PAL, GVUSB2_COMPOSITE);
     if (r) { fprintf(stderr, "setup: %s (%s)\n", gvusb2_strerror(r),
                      gvusb2_last_error(ctx)); gvusb2_close(ctx); return 1; }
-    gvusb2_get_format(ctx, &g_w, &g_h, &fps);
+    gvusb2_get_format(ctx, &vf);
+    g_w = vf.width;
+    g_h = vf.height;
     g_len = (size_t)g_w * g_h * 2;
     g_last = calloc(1, g_len);
     r = gvusb2_start_streaming(ctx, frame_cb, NULL);
     if (r) { fprintf(stderr, "stream: %s (%s)\n", gvusb2_strerror(r),
                      gvusb2_last_error(ctx)); gvusb2_close(ctx); return 1; }
-    fprintf(stderr, "PAL %dx%d @ %d\n", g_w, g_h, fps);
+    fprintf(stderr, "PAL %dx%d @ %s fps (%s)\n", g_w, g_h, vf.rate_label,
+            vf.scan_label);
 
     for (i = first; i < argc && !g_stop; i++, phase++) {
         char spec[512], *colon, *save = NULL, *tok;
