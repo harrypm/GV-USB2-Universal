@@ -7,4 +7,4 @@
 #
 # (scripts/linux-bringup.sh does all of this in one shot)
 
-SUBSYSTEM=="usb", ATTRS{idVendor}=="04bb", ATTRS{idProduct}=="0532", MODE="0660", GROUP="plugdev"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="04bb", ATTRS{idProduct}=="0532", MODE="0660", GROUP="plugdev", TAG+="uaccess"

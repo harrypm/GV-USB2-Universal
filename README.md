@@ -8,8 +8,8 @@ raw capture CLI.
 > native V4L2 + ALSA kernel driver: `/dev/videoN` (PAL 720x576 @ 25 fps / NTSC
 > 720x480 @ 29.97 fps, UYVY, top field first, automatic standard detection,
 > composite + S-Video inputs) and ALSA card "GVUSB2" (S16LE 48 kHz stereo).
-> Works in OBS, ffmpeg and VrecordQt6. Install with
-> `scripts/install-driver.sh` (DKMS). The userspace `libgvusb2` + `gvusb2-capture`
+> Works in OBS, ffmpeg and VrecordQt6. Install: `sudo ./scripts/setup-linux.sh`
+> ([Linux install guide](docs/INSTALL-LINUX.md)). The userspace `libgvusb2` + `gvusb2-capture`
 > / `gvusb2-webcam` path and the diagnostic toolset remain available. Next
 > milestones: VBI (720x608/512), Windows and macOS ports. See
 > [docs/PLAN.md](docs/PLAN.md) and [dev-notes/DEV-NOTES.md](dev-notes/DEV-NOTES.md).
@@ -40,9 +40,11 @@ raw capture CLI.
 - **macOS**: nothing at all. Community requests have been open since 2021
   (Isaac-Lozano issue #8); users are stuck with unstable VM passthrough workarounds.
 
-## Planned architecture
+## Architecture
 
-One userspace core, per-OS camera sinks, no kernel drivers required:
+On Linux the shipped path is the native kernel driver (`src/linux`). The original
+plan below, one userspace core with per-OS camera sinks, remains the route for
+Windows and macOS:
 
 ```
                 +--------------------+
@@ -65,7 +67,19 @@ One userspace core, per-OS camera sinks, no kernel drivers required:
 
 Rationale and alternatives are documented in [docs/PLAN.md](docs/PLAN.md).
 
-## Build and run (Linux)
+## Install on Linux
+
+```bash
+sudo ./scripts/setup-linux.sh          # installs deps, builds + installs the driver (DKMS), verifies
+./scripts/setup-linux.sh --check       # status report: driver, /dev/videoN, ALSA card, signal
+```
+
+The GV-USB2 then appears as a "GV-USB2" video device and a "GV-USB2" / `hw:GVUSB2`
+audio device in OBS, ffmpeg, VLC and VrecordQt6, and the driver loads by itself on
+every plug-in. Usage, Secure Boot, manual steps, options and troubleshooting:
+**[docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md)**.
+
+### Userspace tools (developers, optional)
 
 ```bash
 sudo apt install build-essential pkg-config libusb-1.0-0-dev
@@ -75,10 +89,15 @@ make check                             # offline unit tests (no device needed)
 ./gvusb2-webcam --mode 720x576         # akvcam if loaded, else v4l2loopback
 ```
 
-One-time setup (udev rule + virtual camera): `sudo bash scripts/linux-bringup.sh`.
+These open the stick through libusb, so unload the kernel driver first
+(`sudo modprobe -r gvusb2`). One-time setup (udev rule):
+`sudo ./scripts/setup-linux.sh --userspace`.
 
 ## Repository layout
 
+- `docs/INSTALL-LINUX.md` — Linux install and usage guide
+- `scripts/setup-linux.sh` — Linux autosetup (install / `--check` / `--uninstall`)
+- `src/linux/` — native V4L2 + ALSA kernel driver (DKMS)
 - `docs/PLAN.md` — full implementation plan, phases, acceptance criteria, risks
 - `docs/research/existing-drivers.md` — every existing driver/software option found,
   with links and known issues
@@ -92,7 +111,8 @@ One-time setup (udev rule + virtual camera): `sudo bash scripts/linux-bringup.sh
 - Phase 0 (done): research, repo, docs
 - Phase 1: Linux protocol bring-up (userspace capture core, validated against the
   Isaac-Lozano kernel driver as reference oracle)
-- Phase 2: Linux webcam via v4l2loopback
+- Phase 2: Linux webcam via v4l2loopback — superseded by the native V4L2 + ALSA
+  kernel driver (stable 2026-12-03, `scripts/setup-linux.sh`)
 - Phase 3: Windows webcam via WinUSB + DirectShow virtual camera
 - Phase 4: macOS webcam via CMIO Camera Extension
 - Phase 5: packaging, CI, optional deinterlace/scale, audio

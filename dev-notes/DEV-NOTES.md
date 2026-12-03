@@ -13,6 +13,12 @@ Full session history: `logs/prompt-readme.md`.
   (stick unplugged at the time). The evening's VDLOSS episode (decoder saw no sync
   on any pin while every register matched the locked dump) cleared outside
   software; the last suspect was a stick that needed a full USB power cycle.
+- **Install (2026-12-03)**: `sudo ./scripts/setup-linux.sh` (deps for apt/dnf/zypper/
+  pacman, old-module blacklist in /etc/modprobe.d/gvusb2.conf, DKMS install, Secure
+  Boot MOK guidance, verify); `--check` (no root) / `--uninstall` / `--userspace`.
+  `install-driver.sh` is now a wrapper (`--no-deps`). User guide: docs/INSTALL-LINUX.md.
+  Tested: --check/--help/error paths, DKMS file-set build. The root install itself has
+  NOT been run yet (needs the user's sudo) — first real run is the acceptance test.
 - Debug sysfs (`regs` read/write, `bridge` dump) only with `debug_regs=1`
   (read-only param, default off): `sudo modprobe gvusb2 debug_regs=1`.
 
@@ -206,6 +212,7 @@ Older state entries below are kept as history.
   `webcam-shared.h` = mode table, transform, akvcam/loopback sinks (both
   webcam tools)
 - `reference/gvusb2-kernel/` — patched Isaac-Lozano clone (oracle; gitignored)
+- `scripts/setup-linux.sh` — Linux installer / checker; `docs/INSTALL-LINUX.md` — guide
 - `scripts/` — bringup (safe/oracle), loopback setup/reload, yuv_stats, luma_ascii
 - `docs/` — PLAN.md, research, hardware protocol notes
 - `logs/prompt-readme.md` — full session log

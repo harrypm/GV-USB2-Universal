@@ -664,3 +664,20 @@ Prompt: "finish work on GV-USB2 as its now stable".
 - Committed driver + docs. VrecordQt6 GV-USB2 work (ALSA_PLUGIN_DIR fix, ffmpeg
   "(none)" source parsing, UvcControls panel with clean unload) committed in
   ~/vrecord-qt6 on linux-self-contained.
+
+## Session — 2026-12-03 (afternoon, cont.) — Linux install guide + autosetup
+Prompt: "update the docs and make a standard install guide for Linux and an autosetup script".
+- scripts/setup-linux.sh: install (checks incl. in-use refusal, deps per package manager
+  with headers for the RUNNING kernel, unload + blacklist old gvusb2_video/_sound,
+  DKMS replace-install of all prior versions, modprobe with Secure Boot MOK steps on
+  failure, verify report), --check (no root), --uninstall, --userspace (udev rule,
+  plugdev, build tools), --no-deps, -y. Parses both dkms status formats.
+- scripts/install-driver.sh -> wrapper around setup-linux.sh --no-deps (old CLI kept).
+- packaging/udev rule: + TAG+="uaccess" (distros without plugdev).
+- docs/INSTALL-LINUX.md: requirements, quick install, verify, OBS/ffmpeg/VrecordQt6
+  usage, Secure Boot, manual per-distro steps, options, update/uninstall, troubleshooting.
+- README: Install on Linux section; architecture/roadmap note native driver is the
+  Linux path. DEV-NOTES updated.
+- Verified: bash -n; --check / --help / non-root / bad-option paths; dkms-status parser
+  on both formats; DKMS file set builds standalone (no warnings; usb alias present).
+  NOT verified: root install run (needs sudo password); non-apt distros.
