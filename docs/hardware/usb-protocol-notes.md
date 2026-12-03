@@ -8,6 +8,10 @@ BSD-3/GPL-2, © 2019 Isaac Lozano) at
 the 2026 Rust kernel RFC (Colin Braun). These are the hard facts the userspace
 driver (`libgvusb2`) is built on.
 
+**Updated 2026-12-03** with hardware findings from the native driver; corrections are
+marked *(2026-12-03)*. How `src/linux/gvusb2.c` uses all this is described in
+[../LINUX-DRIVER.md](../LINUX-DRIVER.md).
+
 Register values below are byte writes to 16-bit bridge (STK1150) register addresses,
 unless stated otherwise. Items marked **[verify on HW]** are the few things only
 real-hardware bring-up can confirm (Phase 1).
@@ -86,12 +90,23 @@ From `gvusb2-v4l2.c` (+ in-tree tw9910 subdev driver for standard/stream ops):
   (applied as `(reg & 0xc3) | val`).
 - Crop registers written at stream start:
   `0x07 = old & 0x0f`, `0x08 = 0x13`, `0x09 = 0xf4`, `0x0a = 0x12`, `0x0b = 0xd2`.
+  *(2026-12-03)* **NTSC only.** Required for a real NTSC source (without it the
+  bridge sends one status packet, then empty packets); applying it to PAL breaks PAL.
+  Write it only after the decoder has locked plus a ~700 ms settle: writing crop
+  values before lock kills chroma or the window.
 - Procamp:
   brightness `0x10` = `(val+0x80)&0xff`; contrast `0x11`; sharpness `0x12` =
   `(val&0x0f)|0x50`; saturation `0x13` and `0x14`; hue `0x15` = `(val+0x80)&0xff`.
 - Custom bridge crop controls (V4L2 driver): vertical start → bridge
   `0x0112=v, 0x0113=0, 0x0116=v+0xf0, 0x0117=0`; horizontal start → bridge
   `0x0110=v, 0x0111=0, 0x0114=v+0xa0, 0x0115=0x05`.
+- *(2026-12-03)* **Bridge vertical window = delivered lines per field.**
+  `0x0112/0x0113` is the V start (2), `0x0116/0x0117` the V end. The 2019 driver's
+  fixed end `0x00f2` (240 lines) is why PAL delivered only 480 of 576 lines. PAL needs
+  end `0x0121` (the mainline stk1160 PAL value); NTSC keeps `0x00f2`. **`0x0121` is a
+  hard ceiling:** any end of `0x0122` or more (including 2 + 288) makes the bridge send
+  no video at all. With `0x0121`, about 286 lines per field were measured
+  (free-running decoder).
 - Status, reg `0x01` (STATUS1) — bit layout verified live 2026-12-02 (`0x69` on
   a locked PAL source, bit4 toggling):
   bit7 VDLOSS (no video) · bit6 HLOCK · bit5 SLOCK (subcarrier) · bit4 FIELD ·
@@ -111,7 +126,8 @@ From `gvusb2-v4l2.c` (+ in-tree tw9910 subdev driver for standard/stream ops):
   the isoc-IN `0x82` endpoint with exactly this wMaxPacketSize.
 - URB geometry (`gvusb2.h` + `gvusb2-vid.c`): **4 URBs** in flight, each with
   **256 iso packets** of 3072 bytes, interval 1, ISO_ASAP, resubmitted from the
-  completion handler.
+  completion handler. *(2026-12-03)* That geometry fails on SWIOTLB hosts (next
+  item); the native driver and libgvusb2 both use **16 x 64 packets** (192 KB per URB).
 - **usbfs/SWIOTLB host constraint (VERIFIED 2026-11-03)**: on hosts whose USB
   DMA is bounced through SWIOTLB (this bring-up host: xhci 0000:07:00.0), a
   single usbfs iso URB cannot exceed the 256 KB contiguous mapping limit —
@@ -131,7 +147,10 @@ From `gvusb2-v4l2.c` (+ in-tree tw9910 subdev driver for standard/stream ops):
 - Frame format: **UYVY** 4:2:2, two woven fields per frame:
   NTSC `720*480*2` bytes @ 30000/1001 = 29.97 fps (59.94 fields/s, "59.94i");
   PAL `720*576*2` bytes @ 25 fps (50 fields/s, "50i"). Kernel driver reports
-  `V4L2_FIELD_INTERLACED`. Byte order: UYVY, verified on live colour bars
+  `V4L2_FIELD_INTERLACED`. *(2026-12-03)* The first field in time fills the
+  even (top) rows for **both** standards, so the correct field value is
+  `V4L2_FIELD_INTERLACED_TB` (plain `INTERLACED` tells apps NTSC is bottom-first).
+  Byte order: UYVY, verified on live colour bars
   2026-11-03 (the Isaac-Lozano label is right). An earlier "YUYV" verdict
   came from free-run data with dead chroma and was wrong.
 - Bandwidth: ~21 MB/s payload — nearly the whole practical hi-speed isochronous
@@ -142,7 +161,10 @@ From `gvusb2-v4l2.c` (+ in-tree tw9910 subdev driver for standard/stream ops):
 From `gvusb2-snd.c` + `gvusb2-core.c` + Rust RFC:
 
 - Endpoint: isoc IN `0x84`, audio interface altsetting 1, max packet **256 bytes**,
-  same 4-URB x 256-packet geometry, interval 1.
+  same 4-URB x 256-packet geometry, interval 1. *(2026-12-03, verified)* The
+  endpoint's bInterval is 4, i.e. one packet per **1 ms** (8 microframes) carrying
+  **192 bytes**. The native driver uses 8 URBs x 8 packets (8 ms per URB). Verified:
+  20 s capture = 20.03 s wall clock, 0 errors, also with video running.
 - Payload: **raw S16LE, 48 kHz, 2 channels** (no headers — kernel feeds it straight
   into ALSA; 192 B/ms actual vs 256 B/ms capacity).
 - ADC init (`gvusb2_snd_reset_adc`): reg `0x0002` mask `0x30` val `0x30`,
@@ -174,7 +196,10 @@ Verified on hardware (2026-11-03, free-run capture):
   no frames" theory was wrong — the 0-byte kernel oracle was the
   SWIOTLB URB failure.
 
-Open hardware questions (need a real signal source):
+Open hardware questions (need a real signal source). *(2026-12-03)* Mostly
+answered: PAL geometry is set by the bridge V window (§5), NTSC timing is verified on
+a real source, field order is top-first; open: full 288 lines per field on a locked
+PAL source, and long-capture stability on the native driver.
 
 - PAL geometry with a real signal: the kernel driver's fixed
   stream-start crop override (VDELAY 0x13, VACTIVE 0xf4 = 244 lines per

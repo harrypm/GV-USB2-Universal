@@ -9,7 +9,7 @@ raw capture CLI.
 > 720x480 @ 29.97 fps, UYVY, top field first, automatic standard detection,
 > composite + S-Video inputs) and ALSA card "GVUSB2" (S16LE 48 kHz stereo).
 > Works in OBS, ffmpeg and VrecordQt6. Install: `sudo ./scripts/setup-linux.sh`
-> ([Linux install guide](docs/INSTALL-LINUX.md)). The userspace `libgvusb2` + `gvusb2-capture`
+> ([Linux install guide](docs/INSTALL-LINUX.md), [driver internals](docs/LINUX-DRIVER.md)). The userspace `libgvusb2` + `gvusb2-capture`
 > / `gvusb2-webcam` path and the diagnostic toolset remain available. Next
 > milestones: VBI (720x608/512), Windows and macOS ports. See
 > [docs/PLAN.md](docs/PLAN.md) and [dev-notes/DEV-NOTES.md](dev-notes/DEV-NOTES.md).
@@ -96,6 +96,7 @@ These open the stick through libusb, so unload the kernel driver first
 ## Repository layout
 
 - `docs/INSTALL-LINUX.md` — Linux install and usage guide
+- `docs/LINUX-DRIVER.md` — technical description of the native Linux driver
 - `scripts/setup-linux.sh` — Linux autosetup (install / `--check` / `--uninstall`)
 - `src/linux/` — native V4L2 + ALSA kernel driver (DKMS)
 - `docs/PLAN.md` — full implementation plan, phases, acceptance criteria, risks

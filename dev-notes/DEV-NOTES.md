@@ -213,6 +213,8 @@ Older state entries below are kept as history.
   webcam tools)
 - `reference/gvusb2-kernel/` — patched Isaac-Lozano clone (oracle; gitignored)
 - `scripts/setup-linux.sh` — Linux installer / checker; `docs/INSTALL-LINUX.md` — guide
+- `docs/LINUX-DRIVER.md` — technical description of src/linux/gvusb2.c (keep in sync
+  with driver changes)
 - `scripts/` — bringup (safe/oracle), loopback setup/reload, yuv_stats, luma_ascii
 - `docs/` — PLAN.md, research, hardware protocol notes
 - `logs/prompt-readme.md` — full session log

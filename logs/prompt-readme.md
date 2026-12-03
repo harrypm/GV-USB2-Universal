@@ -681,3 +681,15 @@ Prompt: "update the docs and make a standard install guide for Linux and an auto
 - Verified: bash -n; --check / --help / non-root / bad-option paths; dkms-status parser
   on both formats; DKMS file set builds standalone (no warnings; usb alias present).
   NOT verified: root install run (needs sudo password); non-apt distros.
+
+## Session — 2026-12-03 (afternoon, cont.) — technical docs
+Prompts: "is there clear technical discription docs?"; "yes, and then load the driver
+for tesing, its base capture app will be Vrecord QT6".
+- New docs/LINUX-DRIVER.md, written from a full read of gvusb2.c: data-path diagram,
+  source map, register access, init/standard/input/stream sequences, packet format and
+  frame assembly, auto standard + signal status, V4L2 + ALSA interfaces, locking and
+  lifetime, params/sysfs/log messages, build, known limits.
+- usb-protocol-notes.md corrected (marked 2026-12-03): NTSC-only crop override + timing,
+  bridge V window 0x0116/0x0117 (0x0121 ceiling), 16x64 URBs, INTERLACED_TB, audio
+  1 ms / 192 B packets, open questions updated.
+- PLAN.md marked historical for Linux. README + DEV-NOTES link the new doc.

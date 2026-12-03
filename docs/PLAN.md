@@ -1,7 +1,13 @@
 # GV-USB2-Universal — Implementation Plan
 
-Updated: 2026-11-01
-Status: research complete; repo scaffolded; **no implementation started yet**.
+Updated: 2026-11-01. **Historical for Linux** (note added 2026-12-03).
+Status at writing: research complete; repo scaffolded; no implementation started.
+
+> **Linux has since changed course.** The shipped Linux path is the native V4L2 + ALSA
+> kernel driver in `src/linux`, declared stable on 2026-12-03, not the userspace core +
+> v4l2loopback sink this plan describes. See [LINUX-DRIVER.md](LINUX-DRIVER.md) and
+> [INSTALL-LINUX.md](INSTALL-LINUX.md). The userspace plan below still applies to the
+> Windows and macOS ports.
 
 This is the working plan. Evidence and links live in
 [research/existing-drivers.md](research/existing-drivers.md) and
