@@ -569,3 +569,29 @@ Prompt: "1-4 and NTSC should be 29.97 / PAL 25 fps interlaced as 59.94i and 50i"
   --standard auto default in capture/webcam, webcam mid-stream switch + re-route.
   Auto capture on NTSC source: detected NTSC, 97 frames, 0 errors.
 - GVUSB2_DEBUG bridge dump hung >60 s mid-session (killed); device fine after.
+
+## Session — 2026-12-02/03 — native V4L2 driver, PAL V-window fix, "no feed"
+Prompts: "comtinue session"; "no feed input detected"; "no feed deteccted nor device
+reload and test for me"; "reload and fix"; "live"; "try directlky"; "Not an hardware
+thing reload the deriver"; "commit and fix".
+- Earlier the same evening (prior session): new native driver src/linux/gvusb2.c
+  (+ Kbuild/Makefile/dkms.conf, scripts/install-driver.sh); OBS used /dev/video2 and
+  showed the 480-of-576 PAL problem. Fix attempt: bridge V end = 2 + vact (0x0122).
+- Machine rebooted 22:48; module loaded by hand 22:57 -> every stream 0 frames, no
+  errors. Userspace lib (same change) also 0 frames.
+- V-end sweep (userspace, no signal, PAL, 3 s): 0xf2 238 lines/field 75 frames;
+  0x100 252; 0x110 269; 0x120 285.8; 0x121 285.7 (74 frames); 0x122/0x123/0x130 ->
+  0 frames, 1 status packet. V start 0..2 with end 0x120/0x121: 285.4-286.6 lines.
+- Fix: cap V end at 0x0121 (BRIDGE_VEND_MAX) in driver and libgvusb2. Kernel capture
+  via v4l2-ctl: 50/50 frames, 0 errors, all 576 rows carry data (were zero 480-575).
+  Userspace: 62 frames/3 s, 0 errors. make check passes.
+- Loading without sudo password: `pkexec /sbin/insmod ...` (desktop auth prompt).
+- "No feed": TW9910 STATUS1 0x93 (VDLOSS) on composite and S-Video, PAL and NTSC,
+  across module reload, USB port reset (kattach --reset) and a mux scan (all 8 INFORM
+  settings flat, spread 2.8). Chip ID 0x58, ACNTL 0x06=0x00 (not powered down).
+  TW register diff vs locked dump (captures/userspace_regs_v5.log): only status regs
+  (01,1c,1e,30,31) and deliberate crop/OPFORM differ. 2-min live STATUS watch: no
+  change. Earlier tonight the source was NTSC (0x68). User says it is not hardware;
+  root cause of the missing signal NOT found.
+- Driver enum_input reports non-current inputs as status 0 ("ok") — misleading in
+  v4l2-ctl/OBS; only the current input's status is real.

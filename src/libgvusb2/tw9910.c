@@ -112,7 +112,7 @@ int gvusb2_tw9910_init(gvusb2_ctx *c)
 int gvusb2_tw9910_set_std(gvusb2_ctx *c, gvusb2_standard std)
 {
     const unsigned hact = 720, hdelay = 15;
-    unsigned vact, vdelay;
+    unsigned vact, vdelay, vend;
     uint8_t crop_hi;
     int r;
 
@@ -125,6 +125,22 @@ int gvusb2_tw9910_set_std(gvusb2_ctx *c, gvusb2_standard std)
         vdelay = 24;
         r = gvusb2_tw_set_mask(c, TW_VVBI, 0x10, 0x00);
     }
+    if (r) return r;
+
+    /*
+     * Bridge vertical harvest window (2026-12-02): V end 0x0116/0x0117
+     * was fixed at 0xf2 (start 2 + 240 lines/field) for both standards —
+     * the cause of PAL's 480-of-576 lines. mainline stk1160 uses 0x0121
+     * for PAL, and 0x0121 is a hard ceiling here: any end past it (0x0122+,
+     * including 2 + 288) stops the bridge sending video, so no frames
+     * complete (measured: 0x0121 -> ~286 lines/field at 25 fps, 0x0122 -> 0).
+     */
+    vend = 2u + vact;
+    if (vend > 0x0121u)
+        vend = 0x0121u;
+    r = gvusb2_reg_write(c, 0x0116, (uint8_t)(vend & 0xff));
+    if (r) return r;
+    r = gvusb2_reg_write(c, 0x0117, (uint8_t)(vend >> 8));
     if (r) return r;
 
     crop_hi = (uint8_t)(((vdelay >> 2) & 0xc0) |

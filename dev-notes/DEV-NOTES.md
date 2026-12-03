@@ -1,6 +1,7 @@
 # GV-USB2-Universal — dev notes
 
-Updated: 2026-12-02 (cleanup pass on top of the 2026-11-04 "state functioning"
+Updated: 2026-12-03 (PAL bridge V-window fix + native driver src/linux;
+earlier: 2026-12-02 cleanup pass on top of the 2026-11-04 "state functioning"
 restore point — still NOT production ready).
 Full session history: `logs/prompt-readme.md`.
 
@@ -9,9 +10,15 @@ Full session history: `logs/prompt-readme.md`.
 - **STATE FUNCTIONING**: PAL capture pipeline runs end to end — user sees live
   colour bars at 720x576 @ 25 fps on the native V4L2 device (/dev/video2, reports
   PAL/UYVY/720x576) and via the userspace lib. Colour verified against source.
-- **NOT production ready**: PAL wire delivers 480.7 of 576 lines/frame (kernel
-  path tail rows are all-zero = GREEN bar; userspace path pre-fills broadcast
-  black = black bar). Full 576-line delivery unresolved tonight.
+- **NOT production ready**. (2026-12-03) The PAL "480 of 576 lines" cause was the
+  bridge V window: end reg 0x0116/0x0117 fixed at 0xf2 (240 lines/field). Now PAL
+  uses V end 0x0121 (mainline stk1160's PAL value) -> ~286 lines/field measured on a
+  free-running (no-signal) decoder; all 576 rows carry data. 0x0121 is a HARD
+  CEILING: any end >= 0x0122 (incl. 2 + 288) makes the bridge send no video at all
+  (0 frames, no errors). Full 288/field on a LOCKED source still unverified.
+- Native V4L2 driver `src/linux/gvusb2.c` (own code, not the reference clone):
+  /dev/videoN, auto standard via 500 ms STATUS1 poll, `scripts/install-driver.sh`
+  (DKMS, not installed on this host — load with insmod).
 - Native kernel driver (reference clone, patched): default standard PAL_B,
   mask-based resolution (any 625/50 = 720x576), stream-start crop = proven
   sequence (13/f4/12/d2 + 07&=0x0f), isoc debug counters (urbs/pkts/data/status/
@@ -133,7 +140,9 @@ Full session history: `logs/prompt-readme.md`.
 
 - (2026-12-02) The NTSC "complete" claim was wrong until the NTSC crop fix
   above; NTSC 720x480 is now verified on a real source.
-- **480 of 576 PAL lines delivered** in our pipeline (240/field); kernel delivers 576
+- (RESOLVED 2026-12-03 — see Current state: bridge V end 0xf2 -> 0x0121. The
+  "unreadable harvest window" below was simply reg 0x0116/0x0117.)
+  **480 of 576 PAL lines delivered** in our pipeline (240/field); kernel delivers 576
   (288/field, VBI-inclusive). INVESTIGATED TO EXHAUSTION 2026-11-03: crop override
   removal, kernel-clamped values, settle time, SDT sweep, bridge 0x0103 sweep,
   audio-init removal, warm-chip, init reorder, 8.3 MB in-flight buffering — all
@@ -153,9 +162,9 @@ Full session history: `logs/prompt-readme.md`.
 
 ## Next steps (user-directed order)
 
-1. **PAL/NTSC resolution output** — honest per-standard output now (NTSC 720x480
-   complete; PAL 720x576 with black tail); full 576-line PAL delivery investigation
-   continues alongside audio work.
+1. **PAL/NTSC resolution output** — PAL V window fixed 2026-12-03 (V end 0x0121,
+   ~286 lines/field free-running). Verify full 288/field + bottom 96 rows of real
+   picture on a LOCKED PAL source; if 2 lines short, try decoder VDELAY/VACTIVE.
 2. **Audio capture** (interface 2, altsetting 1, isoc ep 0x84, 256 B packets, raw
    S16LE 48k stereo; ADC init: bridge 0x0002/0x0000 GPIO 0x30 + 0x0500=0x00 +
    0x050c=0x01) — then VBI pin mode (user: hardware supports 720x608 PAL /
