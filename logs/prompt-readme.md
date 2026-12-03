@@ -616,3 +616,51 @@ Prompt: "continue GV-USB2 driver sessioin".
   WARN/BUG, re-probe with audio; PipeWire re-grabs the card (direct hw open then
   EBUSY — expected). parecord via PipeWire OK.
 - Open: clipping cause (source level vs ADC/GPIO gain), userspace lib audio.
+
+## Session — 2026-12-03 (cont.) — VrecordQt6 can't open/preview the GV-USB2
+Prompts: "I still can not open it and preview it in QT6 vrecord"; "it is connected just
+black audio feed yes"; "I also need OBS style device control in the UVC pannel".
+- Found in ~/vrecord-qt6 (branch linux-self-contained, uncommitted):
+  1. ffmpeg-ma (linuxbrew alsa-lib 1.2.15) could open NO ALSA device ("Unknown PCM",
+     every card): system /etc/alsa/conf.d pulse hook fails with brew's plugin dir.
+     Fix: main.cpp sets ALSA_PLUGIN_DIR to the system alsa-lib dir if unset.
+  2. parseSources() dropped every entry: newer ffmpeg prints "/dev/video2 [GV-USB2] (none)".
+     Regex now allows the trailing "(...)"; self-test case added (28/28 pass).
+  3. New UvcControls widget in the UVC tab: V4L2 controls (sliders/checks/menus),
+     Input, Standard, live signal status, Defaults; values saved per card name.
+- The clipped 1 kHz audio = VrecordQt6's own DeckLink test generator (full-scale sine).
+- Video still VDLOSS (STATUS1 0x83/0x93) — physical path to the GV-USB2 video input unknown.
+- vrecord's saved UVC Scan was "bottom field first"; the driver delivers top field first.
+
+## Session — 2026-12-03 (cont.) — "no video", clean unload in Vrecord
+Prompts: "still no video signal but the rest looks okay"; "I have audio but no video";
+"It is not a hardware issue"; "add clean unload/disconnect" ("I meant for Vrecord");
+chain: "Composite via Decklink converter fed from the SDI 4k via Vecored test gen mode".
+- Driver: sysfs /sys/bus/usb/devices/3-1.3:1.0/regs — read = bridge + all 256 TW9910
+  regs; root write "br <reg> <val>" / "tw <reg> <val>" (hex). (ADV_DEBUG is off.)
+- Live dump vs captures/userspace_bridge_v6.log (locked): ALL config regs identical
+  (GPIO 5f/03/38, INFORM 40, crop, procamp, ACNTL); diffs only status regs 01/1c/1e/30/31,
+  the intended V end, and audio regs 0501/0505.
+- Live sweep with bars+tone on DeckLink (ffmpeg verbose: "Found Decklink mode 720 x 576
+  with rate 25.00(i)" = SD PAL) and a capture running: INFORM 40-6c and 00-0c (all 4 Y
+  pins, CVBS + S-Video), SDT 1c=07/00/01, bridge V end 0xf2, TW soft reset -> VDLOSS
+  (STATUS1 0x83) every time. The decoder sees no sync on any analog pin.
+- Same time, GV-USB2 audio carries the tone; at -6 dBFS generator level it still clips
+  (-1.3 dBFS RMS): converter's pro (+4 dBu) analog audio into a consumer input.
+- Open: converter analog output mode (component vs composite/S-Video) / which BNC feeds
+  the GV-USB2. The only lock tonight was a different (NTSC) source.
+- VrecordQt6 UvcControls: device opened per operation (never pins the driver); on
+  ENODEV/unload shows "disconnected", polls, rebuilds + re-applies saved values on
+  return. Verified: reload with panel open rc=0, "disconnected" then "device back".
+
+## Session — 2026-12-03 (afternoon) — wrap-up: driver declared stable
+Prompt: "finish work on GV-USB2 as its now stable".
+- User confirms the GV-USB2 is stable. Not re-tested on hardware in this session
+  (host rebooted ~13:37; stick not on the bus at the time).
+- Driver: the regs/bridge debug sysfs files (added during the VDLOSS hunt) are now
+  created only with module param debug_regs=1 (0444, default off), so a stock load
+  exposes no raw register writer. Builds clean (no warnings); make check passes.
+- README status, DEV-NOTES current state and the FUTO quick-ref now say STABLE.
+- Committed driver + docs. VrecordQt6 GV-USB2 work (ALSA_PLUGIN_DIR fix, ffmpeg
+  "(none)" source parsing, UvcControls panel with clean unload) committed in
+  ~/vrecord-qt6 on linux-self-contained.

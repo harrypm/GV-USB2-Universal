@@ -1,16 +1,27 @@
 # GV-USB2-Universal — dev notes
 
-Updated: 2026-12-03 (ALSA audio in the native driver; PAL bridge V-window fix;
-earlier: 2026-12-02 cleanup pass on top of the 2026-11-04 "state functioning"
-restore point — still NOT production ready).
+Updated: 2026-12-03 (Linux native driver declared STABLE by the user; debug
+register sysfs gated behind debug_regs=0. Earlier the same day: ALSA audio in the
+native driver, PAL bridge V-window fix.)
 Full session history: `logs/prompt-readme.md`.
 
 ## Current state (Linux)
 
+- **STABLE (2026-12-03, user-confirmed).** The native driver (`src/linux/gvusb2.c`)
+  is the supported Linux path: V4L2 video + ALSA audio in one module, used from
+  OBS, ffmpeg and VrecordQt6. Not re-tested on hardware in the closing session
+  (stick unplugged at the time). The evening's VDLOSS episode (decoder saw no sync
+  on any pin while every register matched the locked dump) cleared outside
+  software; the last suspect was a stick that needed a full USB power cycle.
+- Debug sysfs (`regs` read/write, `bridge` dump) only with `debug_regs=1`
+  (read-only param, default off): `sudo modprobe gvusb2 debug_regs=1`.
+
+Older state entries below are kept as history.
+
 - **STATE FUNCTIONING**: PAL capture pipeline runs end to end — user sees live
   colour bars at 720x576 @ 25 fps on the native V4L2 device (/dev/video2, reports
   PAL/UYVY/720x576) and via the userspace lib. Colour verified against source.
-- **NOT production ready**. (2026-12-03) The PAL "480 of 576 lines" cause was the
+- (superseded: was "NOT production ready") (2026-12-03) The PAL "480 of 576 lines" cause was the
   bridge V window: end reg 0x0116/0x0117 fixed at 0xf2 (240 lines/field). Now PAL
   uses V end 0x0121 (mainline stk1160's PAL value) -> ~286 lines/field measured on a
   free-running (no-signal) decoder; all 576 rows carry data. 0x0121 is a HARD

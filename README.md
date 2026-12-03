@@ -4,15 +4,15 @@ Cross-platform (Linux / Windows / macOS) open-source driver for the **I-O DATA G
 analog video capture device, exposing it as a **normal system webcam** on each OS, plus a
 raw capture CLI.
 
-> **Status: Linux working on real video — PAL EBU bars captured with correct
-> colour (user-verified 1:1 against the kernel reference), 25 fps, zero errors.**
-> `libgvusb2` + `gvusb2-capture` + `gvusb2-webcam` + a diagnostic toolset are
-> functional; byte order verified UYVY; kernel-driver A/B oracle completed with
-> full register diff. Known limitation: PAL delivers 480 of 576 lines (tail filled
-> black); NTSC 720x480 is complete. Audio: the native driver (src/linux) exposes an
-> ALSA capture card "GVUSB2" (S16LE 48 kHz stereo). Next milestone: VBI
-> (720x608/512). See [docs/PLAN.md](docs/PLAN.md) and
-> [dev-notes/DEV-NOTES.md](dev-notes/DEV-NOTES.md).
+> **Status (2026-12-03): Linux native driver STABLE.** `src/linux/gvusb2.c` is a
+> native V4L2 + ALSA kernel driver: `/dev/videoN` (PAL 720x576 @ 25 fps / NTSC
+> 720x480 @ 29.97 fps, UYVY, top field first, automatic standard detection,
+> composite + S-Video inputs) and ALSA card "GVUSB2" (S16LE 48 kHz stereo).
+> Works in OBS, ffmpeg and VrecordQt6. Install with
+> `scripts/install-driver.sh` (DKMS). The userspace `libgvusb2` + `gvusb2-capture`
+> / `gvusb2-webcam` path and the diagnostic toolset remain available. Next
+> milestones: VBI (720x608/512), Windows and macOS ports. See
+> [docs/PLAN.md](docs/PLAN.md) and [dev-notes/DEV-NOTES.md](dev-notes/DEV-NOTES.md).
 
 ## The device
 

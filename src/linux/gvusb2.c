@@ -49,6 +49,10 @@ static bool auto_std = true;
 module_param(auto_std, bool, 0644);
 MODULE_PARM_DESC(auto_std, "Detect and follow PAL/NTSC automatically (default: on)");
 
+static bool debug_regs;
+module_param(debug_regs, bool, 0444);
+MODULE_PARM_DESC(debug_regs, "Expose sysfs regs (read/write) and bridge register dumps (default: off)");
+
 #define GVUSB2_VID 0x04bb
 #define GVUSB2_PID 0x0532
 
@@ -1670,6 +1674,99 @@ static int find_video_alt(struct usb_interface *intf, unsigned int *interval)
 	return -ENODEV;
 }
 
+/* debug_regs=1 only. /sys/bus/usb/devices/<dev>:1.0/regs: live bridge + TW9910 registers.
+ * Read: dump. Write (root): "br <reg> <val>" or "tw <reg> <val>", hex.
+ * (the kernel's V4L2 debug-register ioctls need CONFIG_VIDEO_ADV_DEBUG) */
+static const u16 regs_bridge[][2] = {
+	{ 0x0000, 0x001f }, { 0x0100, 0x011f }, { 0x0202, 0x0202 },
+	{ 0x02ff, 0x02ff }, { 0x0300, 0x0300 }, { 0x0350, 0x0353 },
+	{ 0x0500, 0x050f }, { 0x05f0, 0x05f0 },
+};
+
+static ssize_t regs_show(struct device *d, struct device_attribute *attr,
+			 char *buf)
+{
+	struct gvusb2 *dev = usb_get_intfdata(to_usb_interface(d));
+	int i, len = 0;
+	unsigned int r;
+	u8 v;
+
+	if (!dev)
+		return -ENODEV;
+	mutex_lock(&dev->hw_lock);
+	for (i = 0; i < ARRAY_SIZE(regs_bridge); i++) {
+		len += sysfs_emit_at(buf, len, "br %04x:", regs_bridge[i][0]);
+		for (r = regs_bridge[i][0]; r <= regs_bridge[i][1]; r++)
+			len += reg_read(dev, r, &v) ?
+			       sysfs_emit_at(buf, len, " --") :
+			       sysfs_emit_at(buf, len, " %02x", v);
+		len += sysfs_emit_at(buf, len, "\n");
+	}
+	for (r = 0; r < 0x100; r++) {
+		if (!(r & 15))
+			len += sysfs_emit_at(buf, len, "tw %02x:", r);
+		len += tw_read(dev, r, &v) ? sysfs_emit_at(buf, len, " --") :
+					     sysfs_emit_at(buf, len, " %02x", v);
+		if ((r & 15) == 15)
+			len += sysfs_emit_at(buf, len, "\n");
+	}
+	mutex_unlock(&dev->hw_lock);
+	return len;
+}
+static ssize_t regs_store(struct device *d, struct device_attribute *attr,
+			  const char *buf, size_t count)
+{
+	struct gvusb2 *dev = usb_get_intfdata(to_usb_interface(d));
+	unsigned int reg, val;
+	char chip[3];
+	int r;
+
+	if (!dev)
+		return -ENODEV;
+	if (sscanf(buf, "%2s %x %x", chip, &reg, &val) != 3 || val > 0xff)
+		return -EINVAL;
+	mutex_lock(&dev->hw_lock);
+	if (!strcmp(chip, "br") && reg <= 0xffff)
+		r = reg_write(dev, reg, val);
+	else if (!strcmp(chip, "tw") && reg <= 0xff)
+		r = tw_write(dev, reg, val);
+	else
+		r = -EINVAL;
+	mutex_unlock(&dev->hw_lock);
+	if (!r)
+		dev_info(&dev->intf->dev, "debug write %s[%x]=%02x\n", chip, reg, val);
+	return r ? r : count;
+}
+static DEVICE_ATTR_RW(regs);
+
+/* .../bridge: every bridge register 0x0000-0x03ff and 0x0500-0x05ff,
+ * 32 per line ("--" = read failed); compare with captures/ dumps */
+static ssize_t bridge_show(struct device *d, struct device_attribute *attr,
+			   char *buf)
+{
+	struct gvusb2 *dev = usb_get_intfdata(to_usb_interface(d));
+	unsigned int r;
+	int len = 0;
+	u8 v;
+
+	if (!dev)
+		return -ENODEV;
+	mutex_lock(&dev->hw_lock);
+	for (r = 0; r < 0x0600; r++) {
+		if (r == 0x0400)
+			r = 0x0500;
+		if (!(r & 31))
+			len += sysfs_emit_at(buf, len, "%04x:", r);
+		len += reg_read(dev, r, &v) ? sysfs_emit_at(buf, len, "--") :
+					      sysfs_emit_at(buf, len, "%02x", v);
+		if ((r & 31) == 31)
+			len += sysfs_emit_at(buf, len, "\n");
+	}
+	mutex_unlock(&dev->hw_lock);
+	return len;
+}
+static DEVICE_ATTR_RO(bridge);
+
 static int gvusb2_probe(struct usb_interface *intf,
 			const struct usb_device_id *id)
 {
@@ -1783,6 +1880,10 @@ static int gvusb2_probe(struct usb_interface *intf,
 		goto fail_v4l2;
 
 	aud_setup(dev);
+	if (debug_regs &&
+	    (device_create_file(&intf->dev, &dev_attr_regs) ||
+	     device_create_file(&intf->dev, &dev_attr_bridge)))
+		dev_warn(&intf->dev, "no regs sysfs files\n");
 	schedule_delayed_work(&dev->status_work, msecs_to_jiffies(500));
 	dev_info(&intf->dev, "GV-USB2 ready as %s (TW9910 rev %d, %s%s)%s%s\n",
 		 video_device_node_name(&dev->vdev), dev->tw_rev,
@@ -1815,6 +1916,10 @@ static void gvusb2_disconnect(struct usb_interface *intf)
 	if (intf != dev->intf) {        /* interface 2 unbound on its own */
 		aud_teardown(dev);
 		return;
+	}
+	if (debug_regs) {
+		device_remove_file(&intf->dev, &dev_attr_regs);
+		device_remove_file(&intf->dev, &dev_attr_bridge);
 	}
 
 	/* stop the status poller first: it takes dev->lock */
