@@ -137,9 +137,9 @@ under `hw_lock` (§9).
 **The bridge V end is the line-count control.** It is written as
 `min(2 + VACTIVE, 0x0121)`. `0x0121` is a hard ceiling on this device: any value
 of `0x0122` or more (including the "exact" PAL value 2 + 288) makes the bridge send
-no video at all. With `0x0121`, PAL delivers about 286 lines per field, measured
-on a free-running decoder. The last rows of a 576-line buffer stay black (§6.3).
-Whether a locked PAL source gives the full 288 lines per field is still unverified.
+no video at all. With `0x0121` the window is 287 lines. Measured on a locked PAL
+source (2026-12-03, 40 frames): **287 lines per field in both fields**, so rows 0–573
+carry picture and rows 574–575 of the 576-row buffer stay black (§6.3).
 
 Internally every standard collapses to `V4L2_STD_PAL_B` or `V4L2_STD_NTSC_M`.
 Only the 50/60 Hz split matters to the hardware.
@@ -217,6 +217,21 @@ Every packet starts with a 4-byte header:
   doesn't deliver (the PAL tail, §5.2) are black, not stale.
 - Data beyond the buffer end is dropped and counted as `overflows`.
 - If no buffer is queued, the frame is skipped and counted as `no_buf`.
+
+**Start-up defect (measured 2026-12-03, locked PAL source).** In a 40-frame capture,
+frames 0 and 5 carried only one field (even rows filled, odd rows black); every other
+frame was complete. Two causes in the code:
+
+- A frame begins at the *first* status packet, whichever field it announces. If that
+  is the second-field marker, one field lands in the top rows and the frame is
+  delivered at the next frame-end marker.
+- A frame-end marker always delivers the frame, even if no second-field marker was
+  seen. While the decoder is still settling after its outputs are enabled, the field
+  sequence can hiccup, which produces a one-field frame a few frames in.
+
+Proposed fix, not applied (it changes tested behaviour and needs re-testing on PAL,
+NTSC and no-signal): begin a frame only on a frame-end marker, and deliver a frame
+only when both fields were seen, reusing the buffer otherwise.
 
 ## 7. Automatic standard and signal status
 
@@ -364,7 +379,7 @@ bridge's control path until a power cycle.
 | `GV-USB2 ready as videoN (TW9910 rev R, PAL, auto standard), audio GVUSB2` | Probe succeeded |
 | `no locked video signal (STATUS1=0x83)` | Stream started without sync (0x80 = VDLOSS) |
 | `source changed to PAL/NTSC` | Automatic standard switched |
-| `stream stopped: frames=… no_buffer=… desyncs=… overflows=… iso_err=… urb_err=…` | Per-stream statistics |
+| `stream stopped: frames=… no_buffer=… desyncs=… overflows=… iso_err=… urb_err=…` | Per-stream statistics. `overflows` counts packets whose data didn't fit the buffer: expected in bulk when the source standard differs from the buffer size (for example a PAL source captured at 720x480), and in small bursts when the source's field timing is irregular. A clean capture reads 0 in every field except `frames`. |
 | `audio stopped: bytes=… errors=…` | Per-PCM-session statistics |
 | `unexpected TW9910 ID 0x..` / `hardware init failed (…)` | Probe failed: decoder not answering |
 | `audio interface busy (…): no audio` | Interface 2 claimed by something else |
@@ -379,14 +394,26 @@ bridge's control path until a power cycle.
   `usb:v04BBp0532d*dc*dsc*dp*ic*isc*ip*in*`, so udev loads the module on plug-in.
 - Installer: `scripts/setup-linux.sh` (see INSTALL-LINUX.md). It also blacklists the
   old `gvusb2_video` / `gvusb2_sound` modules, which claim the same device.
+- **Unloading.** While the stick is plugged in, the sound server (PulseAudio/PipeWire)
+  holds the card's control device, which pins the module: `rmmod`/`modprobe -r` fail
+  with "in use" although nothing is capturing. The installer therefore unbinds the
+  interfaces through `/sys/bus/usb/drivers/gvusb2/unbind` (the card is freed, the
+  sound server closes it), waits for the use count to reach 0, then runs `rmmod`.
+  The module use count is not a "capturing" indicator; open file descriptors on the
+  video node and the PCM `status` file are.
+- The `/dev/videoN` number is not stable across reloads (seen: `video2`, then
+  `video0`). udev provides
+  `/dev/v4l/by-id/usb-I-O_DATA_I-O_DATA_GV-USB2_<serial>-video-index0`.
 - Builds without warnings on 5.15. Compatibility shims: `swap_pairs()` replaces
   `swab16_array()` (5.16+). The code uses `sysfs_emit_at` (5.10+) and
   `snd_pcm_set_managed_buffer_all` (5.6+).
 
 ## 13. Known limits
 
-- **PAL line count:** about 286 of 288 lines per field (bridge ceiling `0x0121`).
-  Missing rows are black at the bottom. Not yet measured on a locked PAL source.
+- **PAL line count:** 287 of 288 lines per field (bridge ceiling `0x0121`), measured
+  on a locked source. Rows 574–575 are black.
+- **Start-up frames:** one or two one-field frames in the first quarter second of a
+  stream (§6.3).
 - **No VBI capture.** The hardware is reported to support 720x608 (PAL) and 720x512
   (NTSC) with VBI lines. The bridge control for it isn't known yet.
 - **Fixed geometry:** one size per standard, no scaling or cropping controls, no
@@ -395,6 +422,17 @@ bridge's control path until a power cycle.
   (`SOURCE_CHANGE` is signalled).
 - **Audio level:** the ADC has no gain control. Professional (+4 dBu) sources clip.
 - **Stream start latency** of 0.7–1.7 s (§5.4).
+- **Suspend/resume:** the driver has no suspend or resume handlers, so the USB core
+  unbinds it at system suspend and probes it again at resume. A capture running across
+  a suspend ends with an error. Not tested.
+- **Standard change without reallocating buffers:** after a PAL→NTSC change, buffers
+  allocated for PAL stay valid and frames report the larger PAL size as `bytesused`
+  until the app calls `REQBUFS` again. Found by reading the code; not observed.
+- **Disconnect race (theoretical):** `S_INPUT` reschedules the status work. An
+  `S_INPUT` running at the exact moment of an unplug can queue the work after
+  disconnect cancelled it, and the work could then run after the last close freed the
+  device. Fix: cancel the work in `gvusb2_release()` as well. Found by reading the
+  code; never observed.
 - **Unrecoverable no-sync state:** once, the decoder reported no sync on every input
   while every register matched a known-good dump; a full USB power cycle was needed.
   Cause unknown.

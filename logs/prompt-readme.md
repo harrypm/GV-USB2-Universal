@@ -693,3 +693,26 @@ for tesing, its base capture app will be Vrecord QT6".
   bridge V window 0x0116/0x0117 (0x0121 ceiling), 16x64 URBs, INTERLACED_TB, audio
   1 ms / 192 B packets, open questions updated.
 - PLAN.md marked historical for Linux. README + DEV-NOTES link the new doc.
+
+## Session — 2026-12-03 (evening) — final inspection pass, push to GitHub
+Prompts: "do a final inspection passs"; "We will save notes after and move onto windows
+now, commit and push this to a private github repo".
+- State found: stick plugged in (3-1.1), driver insmod-loaded = committed source, user
+  had tested with VrecordQt6 AppImage (streams clean: desyncs/iso/urb errors all 0).
+- Measured on the locked PAL source (v4l2-ctl, 40 frames): 287 lines/field both fields,
+  rows 574-575 black; frames 0 and 5 one-field (start-up defect, documented, not fixed).
+- Installer bugs found and fixed: (1) in-use check used the module refcount, which
+  PulseAudio keeps at 1 via /dev/snd/controlC* whenever the stick is plugged in ->
+  would always refuse; now checks real users (fds on the video node, PCM status).
+  (2) `modprobe -r` cannot unload while the card is held, nor an insmod-loaded module
+  ("Module gvusb2 not found") -> unbind via sysfs, wait refcnt 0, rmmod; rebind on
+  failure. (3) deps step skipped when already satisfied; apt-get update failure no
+  longer fatal. (4) old driver stays loaded until the new build succeeds. New
+  `--reload` mode; `--check` prints the stable /dev/v4l/by-id name and capture users.
+- Root test: `pkexec setup-linux.sh --reload` -> unloaded, loaded, re-probed as video0
+  (was video2), dmesg clean.
+- Docs: INSTALL-LINUX (reload instead of modprobe -r, stable device name, PAL 574 rows,
+  start-up frames, new troubleshooting rows), LINUX-DRIVER (measured PAL lines, start-up
+  defect + proposed fix, overflows meaning, unload mechanism, review findings),
+  protocol notes (287 lines measured).
+- Driver source NOT changed in this pass (pushed driver = tested driver).

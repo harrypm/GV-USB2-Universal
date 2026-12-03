@@ -9,10 +9,13 @@
 #
 #   sudo ./scripts/setup-linux.sh             install or update (recommended)
 #   ./scripts/setup-linux.sh --check          report only, changes nothing
+#   sudo ./scripts/setup-linux.sh --reload    unload and load the driver again
 #   sudo ./scripts/setup-linux.sh --uninstall remove the driver and its config
 #
 # Options:
 #   --check       system / driver / device report; no root needed
+#   --reload      unload the driver and load it again (after changing options
+#                 in /etc/modprobe.d/gvusb2.conf, or if the device misbehaves)
 #   --uninstall   remove the DKMS driver, its modprobe config and udev rule
 #   --no-deps     do not install packages (you installed them yourself)
 #   --userspace   also install the udev rule for the libusb userspace tools
@@ -52,12 +55,13 @@ bad()  { printf '  %s[fail]%s %s\n' "$R" "$N" "$*"; }
 info() { printf '         %s\n' "$*"; }
 die()  { printf '\n%sError:%s %s\n' "$R" "$N" "$*" >&2; exit 1; }
 
-usage() { sed -n '4,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '4,/^# Full guide/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 for a in "$@"; do
     case "$a" in
         --check)     MODE=check ;;
         --uninstall) MODE=uninstall ;;
+        --reload)    MODE=reload ;;
         --no-deps)   DEPS=0 ;;
         --userspace) USERSPACE=1 ;;
         -y|--yes)    YES=1 ;;
@@ -101,6 +105,74 @@ find_video_node() {
 
 module_loaded() { grep -q "^$NAME " /proc/modules; }
 
+# Who is capturing right now: processes holding the video node open, and a
+# running audio capture. The module's use count cannot answer this: the sound
+# server (PulseAudio/PipeWire) keeps the card's control device open, and so
+# pins the module, for as long as the stick is plugged in.
+capture_users() {
+    local v pid s
+    if v="$(find_video_node)"; then
+        find /proc/[0-9]*/fd -maxdepth 1 -lname "$v" 2>/dev/null | cut -d/ -f3 | sort -un |
+        while read -r pid; do
+            echo "$(cat "/proc/$pid/comm" 2>/dev/null || echo process) (pid $pid) has $v open"
+        done
+    fi
+    for s in /proc/asound/GVUSB2/pcm*c/sub*/status; do
+        [ -f "$s" ] || continue
+        grep -q '^closed' "$s" || echo "an audio capture from hw:GVUSB2 is running"
+    done
+}
+
+require_idle() {
+    local users
+    users="$(capture_users)"
+    [ -z "$users" ] && return 0
+    printf '%s\n' "$users" | sed 's/^/  /' >&2
+    die "the GV-USB2 is capturing. Stop the capture (OBS, ffmpeg, VrecordQt6 preview...), then retry."
+}
+
+# Unload the driver. Unbinding the device first makes the kernel drop the sound
+# card, so the sound server lets go of it. A plain "modprobe -r" fails with
+# "in use" while the stick is plugged in, and cannot remove an insmod-loaded build.
+unload_driver() {
+    local i n bound=()
+    module_loaded || return 0
+    for i in "/sys/bus/usb/drivers/$NAME"/*:*; do
+        [ -e "$i" ] && bound+=("$(basename "$i")")
+    done
+    for i in ${bound[@]+"${bound[@]}"}; do
+        echo "$i" > "/sys/bus/usb/drivers/$NAME/unbind" 2>/dev/null || true
+    done
+    for n in $(seq 20); do
+        [ "$(cat "/sys/module/$NAME/refcnt" 2>/dev/null || echo 0)" = 0 ] && break
+        sleep 0.25
+    done
+    if rmmod "$NAME" 2>/dev/null; then
+        return 0
+    fi
+    # still pinned: give the device back to the running driver
+    for i in ${bound[@]+"${bound[@]}"}; do
+        case "$i" in *:1.0) echo "$i" > "/sys/bus/usb/drivers/$NAME/bind" 2>/dev/null || true ;; esac
+    done
+    return 1
+}
+
+# after loading: give the probe (up to ~2 s) time to create the nodes
+wait_for_node() {
+    local n
+    find_usb_dev >/dev/null || return 0
+    for n in $(seq 24); do
+        find_video_node >/dev/null && return 0
+        sleep 0.25
+    done
+}
+
+deps_present() {
+    command -v dkms >/dev/null && command -v make >/dev/null && command -v gcc >/dev/null &&
+    command -v v4l2-ctl >/dev/null && command -v arecord >/dev/null &&
+    [ -e "/lib/modules/$KVER/build/Makefile" ]
+}
+
 # versions of our package known to DKMS; handles both status formats:
 #   "gvusb2/0.1.0, 5.15.0-198-generic, x86_64: installed"   (dkms >= 2.8)
 #   "gvusb2, 0.1.0, 5.15.0-198-generic, x86_64: installed"  (older)
@@ -141,7 +213,7 @@ headers_pkg() {
 # ------------------------------------------------------------------ check
 
 report() {
-    local usb vnode p speed
+    local usb vnode p speed m users l
 
     step "System"
     ok "kernel $KVER ($(uname -m))"
@@ -171,7 +243,7 @@ report() {
         warn "not installed through DKMS"
     fi
     if module_loaded; then
-        ok "module loaded (users: $(cat /sys/module/$NAME/refcnt 2>/dev/null || echo ?))"
+        ok "module loaded"
         [ -e /sys/module/$NAME/parameters/debug_regs ] && \
             info "auto_std=$(cat /sys/module/$NAME/parameters/auto_std) debug_regs=$(cat /sys/module/$NAME/parameters/debug_regs)"
     else
@@ -190,6 +262,9 @@ report() {
         [ "$speed" = 480 ] || warn "needs a USB 2.0 hi-speed (480 Mbit/s) port; video will not stream"
         if vnode="$(find_video_node)"; then
             ok "video: $vnode"
+            for l in /dev/v4l/by-id/*; do
+                [ "$(readlink -f "$l" 2>/dev/null)" = "$vnode" ] && info "stable name: $l"
+            done
             if command -v v4l2-ctl >/dev/null; then
                 v4l2-ctl -d "$vnode" --get-input 2>/dev/null | sed 's/^/         /'
                 v4l2-ctl -d "$vnode" --get-standard 2>/dev/null | head -1 | sed 's/^/         /'
@@ -207,6 +282,8 @@ report() {
         else
             warn "no ALSA card GVUSB2"
         fi
+        users="$(capture_users)"
+        [ -n "$users" ] && printf '%s\n' "$users" | sed 's/^/         in use: /'
     else
         warn "GV-USB2 (04bb:0532) not plugged in"
     fi
@@ -216,10 +293,8 @@ report() {
 
 uninstall() {
     step "Removing the gvusb2 driver"
-    if module_loaded; then
-        modprobe -r "$NAME" 2>/dev/null || \
-            die "the driver is in use. Close apps using the GV-USB2 (OBS, ffmpeg, VrecordQt6, PipeWire capture), then retry."
-    fi
+    require_idle
+    unload_driver || die "cannot unload the gvusb2 driver (still in use; see: lsmod | grep $NAME)"
     if command -v dkms >/dev/null; then
         local v
         for v in $(dkms_versions); do
@@ -227,14 +302,16 @@ uninstall() {
             rm -rf "/usr/src/$NAME-$v"
         done
     fi
-    rm -f "$MODPROBE_CONF" && ok "removed $MODPROBE_CONF"
+    if [ -f "$MODPROBE_CONF" ]; then
+        rm -f "$MODPROBE_CONF" && ok "removed $MODPROBE_CONF"
+    fi
     if [ -f "$UDEV_RULE" ]; then
         rm -f "$UDEV_RULE"
         udevadm control --reload-rules 2>/dev/null
         ok "removed $UDEV_RULE"
     fi
     echo
-    echo "Done. Unplug and replug the GV-USB2 if it is connected."
+    echo "Done. The GV-USB2 no longer has a driver."
 }
 
 # ---------------------------------------------------------------- install
@@ -246,7 +323,8 @@ install_deps() {
     [ "$YES" = 1 ] && y=(-y)
     case "$p" in
         apt-get) pkgs=(dkms build-essential "$hdr" v4l-utils alsa-utils mokutil)
-                 apt-get update && apt-get install ${y[@]+"${y[@]}"} "${pkgs[@]}" ;;
+                 apt-get update || warn "apt-get update reported errors; trying to install anyway"
+                 apt-get install ${y[@]+"${y[@]}"} "${pkgs[@]}" ;;
         dnf)     pkgs=(dkms gcc make "$hdr" v4l-utils alsa-utils mokutil)
                  dnf install ${y[@]+"${y[@]}"} "${pkgs[@]}" ;;
         zypper)  pkgs=(dkms gcc make "$hdr" v4l-utils alsa-utils mokutil)
@@ -289,13 +367,13 @@ install_driver() {
     step "1/5 Checks"
     [ -f "$REPO/src/linux/gvusb2.c" ] || die "src/linux/gvusb2.c not found (run from the repository)"
     ok "source: $REPO/src/linux (version $VER)"
-    if module_loaded && [ "$(cat /sys/module/$NAME/refcnt 2>/dev/null || echo 0)" != 0 ]; then
-        die "the GV-USB2 is in use. Close apps using it (OBS, ffmpeg, VrecordQt6, PipeWire capture), then retry."
-    fi
+    require_idle
     find_usb_dev >/dev/null && ok "GV-USB2 detected" || info "GV-USB2 not plugged in (fine; plug it in afterwards)"
 
     step "2/5 Dependencies"
-    if [ "$DEPS" = 1 ]; then
+    if [ "$DEPS" = 1 ] && deps_present; then
+        ok "already installed (dkms, compiler, kernel headers, v4l-utils, alsa-utils)"
+    elif [ "$DEPS" = 1 ]; then
         install_deps
     else
         info "skipped (--no-deps)"
@@ -315,7 +393,7 @@ install_driver() {
 # The old Isaac-Lozano modules claim the same device; never autoload them.
 blacklist gvusb2_video
 blacklist gvusb2_sound
-# Driver options (uncomment to change; then: sudo modprobe -r gvusb2; sudo modprobe gvusb2)
+# Driver options (uncomment to change; then: sudo ./scripts/setup-linux.sh --reload)
 #options gvusb2 auto_std=0
 #options gvusb2 debug_regs=1
 EOF
@@ -324,9 +402,6 @@ EOF
         warn "/etc/modprobe.d/gvusb.conf (old deploy.sh) exists; unused, safe to delete"
 
     step "4/5 Build and install (DKMS)"
-    if module_loaded; then
-        modprobe -r "$NAME" || die "cannot unload the running gvusb2 driver (close apps using it)"
-    fi
     for v in $(dkms_versions); do
         dkms remove -m "$NAME" -v "$v" --all >/dev/null && info "removed previous DKMS $NAME/$v"
         rm -rf "/usr/src/$NAME-$v"
@@ -337,6 +412,8 @@ EOF
     if ! dkms build -m "$NAME" -v "$VER"; then
         die "build failed; see /var/lib/dkms/$NAME/$VER/build/make.log"
     fi
+    # the old driver keeps running until the new one has built
+    unload_driver || die "cannot unload the running gvusb2 driver (still in use; see: lsmod | grep $NAME)"
     dkms install -m "$NAME" -v "$VER" >/dev/null || die "dkms install failed"
     ok "installed $NAME $VER for $KVER (rebuilt automatically on kernel updates)"
     load_module || loaded_ok=0
@@ -363,11 +440,7 @@ EOF
     fi
 
     step "5/5 Verify"
-    if find_usb_dev >/dev/null && [ "$loaded_ok" = 1 ]; then
-        # rebind: a stick already plugged in may still be unbound
-        sleep 2
-        find_video_node >/dev/null || sleep 3
-    fi
+    [ "$loaded_ok" = 1 ] && wait_for_node
     report
 
     echo
@@ -385,8 +458,28 @@ EOF
     fi
 }
 
+reload_driver() {
+    step "Reloading the gvusb2 driver"
+    require_idle
+    if module_loaded; then
+        unload_driver || die "cannot unload the gvusb2 driver (still in use; see: lsmod | grep $NAME)"
+        ok "unloaded"
+    fi
+    if modinfo "$NAME" >/dev/null 2>&1; then
+        load_module || exit 2
+    elif [ -f "$REPO/src/linux/$NAME.ko" ]; then
+        insmod "$REPO/src/linux/$NAME.ko" || die "insmod failed (see: sudo dmesg | tail)"
+        ok "loaded the development build src/linux/$NAME.ko (not installed: gone after a reboot)"
+    else
+        die "the driver is not installed. Install it with: sudo $0"
+    fi
+    wait_for_node
+    report
+}
+
 case "$MODE" in
     check)     report ;;
+    reload)    reload_driver ;;
     uninstall) uninstall ;;
     install)   install_driver ;;
 esac

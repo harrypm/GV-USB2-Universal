@@ -17,8 +17,23 @@ Full session history: `logs/prompt-readme.md`.
   pacman, old-module blacklist in /etc/modprobe.d/gvusb2.conf, DKMS install, Secure
   Boot MOK guidance, verify); `--check` (no root) / `--uninstall` / `--userspace`.
   `install-driver.sh` is now a wrapper (`--no-deps`). User guide: docs/INSTALL-LINUX.md.
-  Tested: --check/--help/error paths, DKMS file-set build. The root install itself has
-  NOT been run yet (needs the user's sudo) — first real run is the acceptance test.
+  `--reload` = unbind + rmmod + load (PulseAudio pins the module via controlC while the
+  stick is plugged in, so `modprobe -r`/refcnt checks are useless — found in the final
+  inspection). Tested as root: `--reload` (unbind, rmmod, insmod, re-probe, clean dmesg).
+  Tested non-root: --check/--help/error paths, capture-user detection, DKMS file-set
+  build. The DKMS install path itself (dkms add/build/install, modprobe) has NOT been
+  run on this host yet — the driver is still insmod-loaded (gone after reboot).
+- **Final inspection (2026-12-03)**, on a locked PAL source, driver as committed in
+  626d429: 40-frame capture 0 desyncs/overflows/iso/urb errors. **PAL = 287 lines per
+  field** (rows 574-575 black) — closes the "288 on a locked source?" question.
+  **Start-up defect**: frames 0 and 5 were one-field frames (first status packet starts
+  a frame whichever field it is; frame-end marker delivers even without a second
+  field). Fix proposed in docs/LINUX-DRIVER.md §6.3, NOT applied (needs PAL + NTSC +
+  no-signal re-test). Other code-reading findings (S_INPUT/disconnect work race,
+  bytesused after std change, no suspend handlers) listed in LINUX-DRIVER.md §13.
+  /dev/videoN is not stable across reloads (video2 -> video0): use /dev/v4l/by-id.
+  Vrecord test session log: clean streams; overflows only where the app's standard
+  and the source disagreed (driver logged "source changed to ...").
 - Debug sysfs (`regs` read/write, `bridge` dump) only with `debug_regs=1`
   (read-only param, default off): `sudo modprobe gvusb2 debug_regs=1`.
 
@@ -191,9 +206,12 @@ Older state entries below are kept as history.
 
 ## Next steps (user-directed order)
 
-1. **PAL/NTSC resolution output** — PAL V window fixed 2026-12-03 (V end 0x0121,
-   ~286 lines/field free-running). Verify full 288/field + bottom 96 rows of real
-   picture on a LOCKED PAL source; if 2 lines short, try decoder VDELAY/VACTIVE.
+0. **Driver follow-ups from the final inspection** (before/alongside Windows): start-up
+   one-field frames fix (LINUX-DRIVER.md §6.3), cancel status work in gvusb2_release,
+   run the DKMS install path once (`sudo ./scripts/setup-linux.sh`), MODULE_VERSION.
+1. **PAL/NTSC resolution output** — DONE as far as the bridge allows: locked PAL source
+   measured at 287 lines/field (V end 0x0121 ceiling), rows 574-575 black. The 288th
+   line would need the VBI pin mode (item 2).
 2. ~~Audio capture~~ done in the native driver 2026-12-03 (check clipping with a
    known-level source; userspace lib still has no audio) — then VBI pin mode (user: hardware supports 720x608 PAL /
    720x512 NTSC with VBI) — bridge reg beyond 0x0103, TBD.

@@ -47,18 +47,20 @@ From the top folder of this repository:
 sudo ./scripts/setup-linux.sh
 ```
 
-The installer asks before it installs any packages; add `-y` to skip that question.
+If packages are missing, your package manager may ask for confirmation; add `-y` to
+answer yes automatically.
 
 What it does:
 
-1. **Checks** the source, and stops if an app is using the GV-USB2 right now.
-2. **Installs packages**: `dkms`, a C compiler and `make`, the kernel headers for your
-   running kernel, `v4l-utils` and `alsa-utils` (plus `mokutil` where available).
+1. **Checks** the source, and stops if something is capturing from the GV-USB2 right now.
+2. **Installs packages** if any are missing: `dkms`, a C compiler and `make`, the kernel
+   headers for your running kernel, `v4l-utils` and `alsa-utils` (plus `mokutil` where
+   available).
 3. **Removes conflicts**: it unloads the old Isaac-Lozano modules (`gvusb2_video`,
    `gvusb2_sound`) if they're loaded, and blocks them from loading again in
    `/etc/modprobe.d/gvusb2.conf`.
 4. **Builds and installs** the driver through DKMS, replacing any earlier version, and
-   loads it.
+   loads it. An older driver keeps running until the new one has built.
 5. **Verifies** the result and prints a report: driver, video node, audio card and input
    signal.
 
@@ -87,6 +89,13 @@ A working setup looks like this:
   [ok]   audio: ALSA card GVUSB2 (hw:GVUSB2)
 ```
 
+The number in `/dev/videoN` can change when you replug the stick or reload the driver.
+For saved settings and scripts, use the stable name instead:
+
+```
+/dev/v4l/by-id/usb-I-O_DATA_I-O_DATA_GV-USB2_000000000000001-video-index0
+```
+
 Then watch the picture and listen to the audio (replace `/dev/video2` with your node):
 
 ```bash
@@ -108,6 +117,7 @@ settings, or capture it from your app as shown below.
 | Standard (PAL/NTSC) | Detected automatically. When the source changes between PAL and NTSC, the driver follows within about a second, as long as nothing is capturing. While a capture is running the format can't change size, so stop it, then start again. |
 | Pixel format | `UYVY` (native) or `YUYV` |
 | Field order | Interlaced, **top field first**, for both PAL and NTSC |
+| PAL picture | 574 of the 576 rows carry picture (287 lines per field). The bottom two rows are black: a limit of the hardware's capture window. |
 | Controls | Brightness, Contrast, Saturation, Hue (0–255, default 128), Sharpness (0–15, default 0) |
 
 From the command line:
@@ -141,13 +151,19 @@ ffmpeg -f v4l2 -input_format uyvy422 -video_size 720x576 -framerate 25 -i /dev/v
 
 For NTSC, use `-video_size 720x480 -framerate 30000/1001`. If PipeWire holds the card,
 replace `-f alsa -i hw:GVUSB2` with `-f pulse -i <GV-USB2 source name>`.
-`pactl list short sources` shows the name.
+`pactl list short sources` shows the name; it looks like
+`alsa_input.usb-I-O_DATA_I-O_DATA_GV-USB2_000000000000001-00.stereo-fallback`.
+
+The first few frames after a capture starts can be incomplete (see
+[Troubleshooting](#troubleshooting)). For archival work, start the capture a moment
+before the material you need.
 
 ### VrecordQt6
 
 Set **Input Mode** to **UVC**. On the UVC tab, pick the GV-USB2 video device and the
 **GVUSB2** audio device. The **Device controls** panel there covers input, standard,
-picture controls and live signal status. Set the scan order to **top field first**.
+picture controls and live signal status. Set the scan order to **top field first**, or
+tick **Follow the input signal** to let VrecordQt6 set it.
 
 ## Secure Boot
 
@@ -207,8 +223,15 @@ sudo insmod src/linux/gvusb2.ko
 ## Driver options
 
 Options go in `/etc/modprobe.d/gvusb2.conf`. The installer writes that file with the
-options commented out. Apply a change with
-`sudo modprobe -r gvusb2 && sudo modprobe gvusb2`, closing capture apps first.
+options commented out. Stop any capture, then apply a change with:
+
+```bash
+sudo ./scripts/setup-linux.sh --reload
+```
+
+Use this instead of `modprobe -r gvusb2`. While the stick is plugged in, the desktop's
+sound server (PulseAudio or PipeWire) keeps the audio card open, so a plain
+`modprobe -r` answers "Module gvusb2 is in use". The reload detaches the device first.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -232,7 +255,8 @@ keep `<your-kernel>-headers` installed.
 sudo ./scripts/setup-linux.sh --uninstall
 ```
 
-This removes the DKMS module, `/etc/modprobe.d/gvusb2.conf` and the optional udev rule.
+This unloads the driver and removes the DKMS module, `/etc/modprobe.d/gvusb2.conf` and
+the optional udev rule.
 
 ## Troubleshooting
 
@@ -240,7 +264,10 @@ Start with `./scripts/setup-linux.sh --check` and `sudo dmesg | grep -i gvusb2`.
 
 | Symptom | Cause and fix |
 |---|---|
-| Installer says the GV-USB2 is in use | An app has the device open (OBS, ffmpeg, VrecordQt6, a browser, PipeWire capture). Close it and retry. `fuser -v /dev/video*` shows who. |
+| Installer says the GV-USB2 is capturing | It lists who: an app has the video device open (OBS, ffmpeg, a VrecordQt6 preview, a browser), or audio is being recorded. A sound-settings window showing input levels counts too. Stop it and retry. |
+| App can't find the device after a replug or reload | The `/dev/videoN` number changed. Pick the device again, or use the stable `/dev/v4l/by-id/…GV-USB2…` name. |
+| First frames of a capture are half black or jumpy | Known start-up behaviour: in the first quarter second, one or two frames can carry only one of their two fields. Everything after is complete. Trim the first second, or start early. |
+| `modprobe -r gvusb2` says "in use" | The sound server holds the audio card. Use `sudo ./scripts/setup-linux.sh --reload` or `--uninstall`. |
 | "kernel headers for … are missing" | Install the headers package the message names. If you just upgraded the kernel, reboot first. |
 | Build failed | Read `/var/lib/dkms/gvusb2/<version>/build/make.log`. Kernels older than 5.15 haven't been tested. |
 | "Key was rejected by service" | Secure Boot: see [Secure Boot](#secure-boot). |

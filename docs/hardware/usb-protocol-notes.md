@@ -105,8 +105,8 @@ From `gvusb2-v4l2.c` (+ in-tree tw9910 subdev driver for standard/stream ops):
   fixed end `0x00f2` (240 lines) is why PAL delivered only 480 of 576 lines. PAL needs
   end `0x0121` (the mainline stk1160 PAL value); NTSC keeps `0x00f2`. **`0x0121` is a
   hard ceiling:** any end of `0x0122` or more (including 2 + 288) makes the bridge send
-  no video at all. With `0x0121`, about 286 lines per field were measured
-  (free-running decoder).
+  no video at all. With `0x0121` a locked PAL source delivers exactly 287 lines per
+  field (measured 2026-12-03; rows 574–575 of the frame stay empty).
 - Status, reg `0x01` (STATUS1) — bit layout verified live 2026-12-02 (`0x69` on
   a locked PAL source, bit4 toggling):
   bit7 VDLOSS (no video) · bit6 HLOCK · bit5 SLOCK (subcarrier) · bit4 FIELD ·
@@ -198,8 +198,8 @@ Verified on hardware (2026-11-03, free-run capture):
 
 Open hardware questions (need a real signal source). *(2026-12-03)* Mostly
 answered: PAL geometry is set by the bridge V window (§5), NTSC timing is verified on
-a real source, field order is top-first; open: full 288 lines per field on a locked
-PAL source, and long-capture stability on the native driver.
+a real source, field order is top-first; a locked PAL source gives 287 lines per field; open: long-capture stability on
+the native driver.
 
 - PAL geometry with a real signal: the kernel driver's fixed
   stream-start crop override (VDELAY 0x13, VACTIVE 0xf4 = 244 lines per
