@@ -26,10 +26,16 @@ Full session history: `logs/prompt-readme.md`.
 - **Final inspection (2026-12-03)**, on a locked PAL source, driver as committed in
   626d429: 40-frame capture 0 desyncs/overflows/iso/urb errors. **PAL = 287 lines per
   field** (rows 574-575 black) — closes the "288 on a locked source?" question.
-  **Start-up defect**: frames 0 and 5 were one-field frames (first status packet starts
-  a frame whichever field it is; frame-end marker delivers even without a second
-  field). Fix proposed in docs/LINUX-DRIVER.md §6.3, NOT applied (needs PAL + NTSC +
-  no-signal re-test). Other code-reading findings (S_INPUT/disconnect work race,
+  **Start-up defect FIXED same evening** (whole-frames-only rule in status_packet:
+  begin at a frame-end marker, deliver only with both fields, RESYNC_MAX=8 safety net,
+  new `partial=` counter in the stream-stopped line). Ten starts x 12 frames on locked
+  PAL: before 5/120 incomplete frames (5 of 10 starts), after 0/120. Also OK: YUYV,
+  audio alongside, unlocked input (frames still flow). NOT re-tested on NTSC (no
+  source). Loaded build = this source (insmod, via `setup-linux.sh --reload`).
+  **New observation**: after a capture on the unconnected S-Video input, switching
+  back to Composite while idle left "no signal" for 12 s+ twice; a stream start locked
+  it at once (LINUX-DRIVER.md §13). Not deterministic; suspect ACNTL1 power-down in
+  hw_stream_off. Possibly related to the 2026-12-02 night VDLOSS episode — unproven. Other code-reading findings (S_INPUT/disconnect work race,
   bytesused after std change, no suspend handlers) listed in LINUX-DRIVER.md §13.
   /dev/videoN is not stable across reloads (video2 -> video0): use /dev/v4l/by-id.
   Vrecord test session log: clean streams; overflows only where the app's standard
@@ -206,9 +212,10 @@ Older state entries below are kept as history.
 
 ## Next steps (user-directed order)
 
-0. **Driver follow-ups from the final inspection** (before/alongside Windows): start-up
-   one-field frames fix (LINUX-DRIVER.md §6.3), cancel status work in gvusb2_release,
-   run the DKMS install path once (`sudo ./scripts/setup-linux.sh`), MODULE_VERSION.
+0. **Driver follow-ups from the final inspection** (before/alongside Windows): re-test
+   the whole-frame rule on an NTSC source; input-switch "no signal until next stream"
+   (try keeping ACNTL1 powered when idle); cancel status work in gvusb2_release; run
+   the DKMS install path once (`sudo ./scripts/setup-linux.sh`); MODULE_VERSION.
 1. **PAL/NTSC resolution output** — DONE as far as the bridge allows: locked PAL source
    measured at 287 lines/field (V end 0x0121 ceiling), rows 574-575 black. The 288th
    line would need the VBI pin mode (item 2).

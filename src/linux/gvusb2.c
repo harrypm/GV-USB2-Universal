@@ -146,12 +146,14 @@ struct gvusb2 {
 	struct gvusb2_buf *cur;
 	bool streaming;
 	unsigned int pos, line, field;
+	unsigned int got[2];            /* bytes stored per field, this frame */
+	unsigned int skipped;           /* status packets since a whole frame */
 	u8 counter;
 	u32 sequence;
 	struct urb *urbs[NUM_URBS];
 
 	/* stats, reported at stream stop */
-	u64 frames, no_buf, desyncs, overflows, iso_errs, urb_errs;
+	u64 frames, no_buf, desyncs, overflows, iso_errs, urb_errs, partial;
 
 	/* audio: ALSA capture on interface 2 (optional; absent if setup
 	 * failed). aintf/card are set at probe and cleared by aud_teardown()
@@ -526,6 +528,14 @@ static void hw_stream_off(struct gvusb2 *dev)
 /* frame assembly (URB completion, slock held)                              */
 /* ---------------------------------------------------------------------- */
 
+/* UYVY black: lines the device does not deliver (PAL tail) stay black
+ * instead of showing a stale frame */
+static void blank_buf(struct gvusb2_buf *b)
+{
+	memset32(vb2_plane_vaddr(&b->vb.vb2_buf, 0), 0x10801080,
+		 vb2_plane_size(&b->vb.vb2_buf, 0) / 4);
+}
+
 static struct gvusb2_buf *next_buf(struct gvusb2 *dev)
 {
 	struct gvusb2_buf *b;
@@ -534,10 +544,7 @@ static struct gvusb2_buf *next_buf(struct gvusb2 *dev)
 		return NULL;
 	b = list_first_entry(&dev->bufs, struct gvusb2_buf, list);
 	list_del(&b->list);
-	/* UYVY black: lines the device does not deliver (PAL tail) stay
-	 * black instead of showing a stale frame */
-	memset32(vb2_plane_vaddr(&b->vb.vb2_buf, 0), 0x10801080,
-		 vb2_plane_size(&b->vb.vb2_buf, 0) / 4);
+	blank_buf(b);
 	return b;
 }
 
@@ -555,6 +562,7 @@ static void start_frame(struct gvusb2 *dev)
 	dev->pos = 0;
 	dev->line = 0;
 	dev->field = 0;
+	dev->got[0] = dev->got[1] = 0;
 }
 
 static void finish_frame(struct gvusb2 *dev)
@@ -590,6 +598,7 @@ static void copy_video(struct gvusb2 *dev, const u8 *src, int len)
 			return;         /* drop the rest of the packet */
 		}
 		memcpy(dst + dev->pos, src, n);
+		dev->got[dev->field] += n;
 		dev->pos += n;
 		dev->line += n;
 		src += n;
@@ -602,23 +611,53 @@ static void copy_video(struct gvusb2 *dev, const u8 *src, int len)
 	}
 }
 
+/*
+ * Status packets mark the field boundaries: bit 0x40 set ends a frame (the
+ * first field follows), clear starts the second field.
+ *
+ * Only whole frames are delivered. A stream starts at an arbitrary point,
+ * and while the decoder settles the marker sequence can hiccup: a frame is
+ * begun only at a frame end, and one that did not receive both fields is
+ * dropped (its buffer is reused). Measured before this rule: frames 0 and 5
+ * of a PAL capture carried one field only.
+ *
+ * Safety net: after RESYNC_MAX status packets without a whole frame, start
+ * or deliver anyway, so a device that never sends the expected sequence
+ * cannot leave an application waiting for a frame forever.
+ */
+#define RESYNC_MAX 8                    /* status packets = 4 frames */
+
 static void status_packet(struct gvusb2 *dev, u8 status)
 {
+	bool frame_end = status & 0x40;
+
 	if (!dev->cur) {
+		if (!frame_end && ++dev->skipped < RESYNC_MAX)
+			return;
+		dev->skipped = 0;
 		dev->cur = next_buf(dev);
 		start_frame(dev);
 		return;
 	}
-	if (status & 0x40) {
-		finish_frame(dev);              /* odd field: frame done */
-	} else {
-		dev->pos = BPL;                 /* even: 2nd field at line 1 */
+	if (!frame_end) {
+		dev->pos = BPL;                 /* 2nd field at line 1 */
 		dev->line = 0;
 		if (dev->field == 1)
-			finish_frame(dev);
+			finish_frame(dev);      /* a frame end went missing */
 		else
 			dev->field = 1;
+		return;
 	}
+	if ((dev->field == 1 && dev->got[0] && dev->got[1]) ||
+	    ++dev->skipped >= RESYNC_MAX) {
+		dev->skipped = 0;
+		finish_frame(dev);
+		return;
+	}
+	/* a field is missing: drop the frame, reuse its buffer */
+	dev->partial++;
+	blank_buf(dev->cur);
+	start_frame(dev);
 }
 
 static void process_packet(struct gvusb2 *dev, const u8 *buf, int len)
@@ -814,7 +853,8 @@ static int start_streaming(struct vb2_queue *q, unsigned int count)
 	dev->counter = 0;
 	dev->sequence = 0;
 	dev->frames = dev->no_buf = dev->desyncs = 0;
-	dev->overflows = dev->iso_errs = dev->urb_errs = 0;
+	dev->overflows = dev->iso_errs = dev->urb_errs = dev->partial = 0;
+	dev->skipped = 0;
 	dev->cur = NULL;
 	WRITE_ONCE(dev->streaming, true);
 	for (i = 0; i < NUM_URBS; i++) {
@@ -853,9 +893,9 @@ static void stop_streaming(struct vb2_queue *q)
 	return_buffers(dev, VB2_BUF_STATE_ERROR);
 
 	dev_info(&dev->intf->dev,
-		 "stream stopped: frames=%llu no_buffer=%llu desyncs=%llu overflows=%llu iso_err=%llu urb_err=%llu\n",
+		 "stream stopped: frames=%llu no_buffer=%llu desyncs=%llu overflows=%llu iso_err=%llu urb_err=%llu partial=%llu\n",
 		 dev->frames, dev->no_buf, dev->desyncs, dev->overflows,
-		 dev->iso_errs, dev->urb_errs);
+		 dev->iso_errs, dev->urb_errs, dev->partial);
 
 	/* the source may have changed standard while we streamed */
 	dev->fmt_std = dev->std;

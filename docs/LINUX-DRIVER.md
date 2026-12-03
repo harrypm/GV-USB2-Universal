@@ -203,35 +203,46 @@ Every packet starts with a 4-byte header:
 
 - Packets shorter than 4 bytes are ignored.
 - A counter mismatch increments `desyncs` and resynchronises; data isn't discarded.
-- The first status packet after start takes a buffer and begins a frame.
+- The first frame-end status packet after start takes a buffer and begins a frame.
 - `copy_video` writes 1440-byte lines (`BPL`). After each completed line, the write
   position skips one line (`pos += BPL`), so each field fills alternate rows.
 - The first field starts at row 0. An "even" status packet moves the position to
   row 1 for the second field. So the first field in time occupies the **top** rows,
   which is why the format reports `V4L2_FIELD_INTERLACED_TB` for both standards.
   Plain `INTERLACED` would tell apps NTSC is bottom-first.
-- An "odd" status packet, or a second "even" one in the same frame, completes the
-  frame (`finish_frame`): YUYV byte-swap if selected, set payload, sequence number
+- A frame-end ("odd") status packet completes the frame if it is whole (see below);
+  a second "even" one in the same frame also completes it (`finish_frame`): YUYV byte-swap if selected, set payload, sequence number
   and monotonic timestamp, `vb2_buffer_done(DONE)`, then take the next buffer.
 - Each new buffer is pre-filled with UYVY black (`0x10801080`), so rows the device
   doesn't deliver (the PAL tail, §5.2) are black, not stale.
 - Data beyond the buffer end is dropped and counted as `overflows`.
 - If no buffer is queued, the frame is skipped and counted as `no_buf`.
 
-**Start-up defect (measured 2026-12-03, locked PAL source).** In a 40-frame capture,
-frames 0 and 5 carried only one field (even rows filled, odd rows black); every other
-frame was complete. Two causes in the code:
+**Whole frames only** (added 2026-12-03). A stream starts at an arbitrary point in
+the field sequence, and while the decoder settles after its outputs are enabled the
+marker sequence can hiccup. `status_packet` therefore applies two rules:
 
-- A frame begins at the *first* status packet, whichever field it announces. If that
-  is the second-field marker, one field lands in the top rows and the frame is
-  delivered at the next frame-end marker.
-- A frame-end marker always delivers the frame, even if no second-field marker was
-  seen. While the decoder is still settling after its outputs are enabled, the field
-  sequence can hiccup, which produces a one-field frame a few frames in.
+- A frame begins only at a frame-end marker (the first field follows it).
+- At a frame-end marker the frame is delivered only if a second-field marker was seen
+  and both fields stored data (`got[0]`, `got[1]`). Otherwise it is dropped, counted
+  as `partial`, and its buffer is blanked and reused.
 
-Proposed fix, not applied (it changes tested behaviour and needs re-testing on PAL,
-NTSC and no-signal): begin a frame only on a frame-end marker, and deliver a frame
-only when both fields were seen, reusing the buffer otherwise.
+Safety net: after `RESYNC_MAX` (8) status packets without a whole frame, the driver
+starts or delivers anyway, so a device that never sends the expected sequence can't
+leave an application waiting in `DQBUF` forever.
+
+Measured on a locked PAL source, ten stream starts of 12 frames each:
+
+| | Incomplete frames | Starts affected |
+|---|---|---|
+| Before (frame began at the first status packet) | 5 of 120 (frame 0, 3 or 5) | 5 of 10 |
+| After | 0 of 120 | 0 of 10 |
+
+After the change the driver dropped one partial frame internally in 9 of the 10
+starts; start-up takes about 0.07 s longer. Also checked: YUYV output, audio
+alongside, and an unlocked input (`STATUS1=0x83`), where whole frames still flow
+(about 9 per second in that test) with `partial=0`. **Not re-tested: NTSC**, because
+no NTSC source was connected. The rule doesn't depend on the standard.
 
 ## 7. Automatic standard and signal status
 
@@ -379,7 +390,7 @@ bridge's control path until a power cycle.
 | `GV-USB2 ready as videoN (TW9910 rev R, PAL, auto standard), audio GVUSB2` | Probe succeeded |
 | `no locked video signal (STATUS1=0x83)` | Stream started without sync (0x80 = VDLOSS) |
 | `source changed to PAL/NTSC` | Automatic standard switched |
-| `stream stopped: frames=… no_buffer=… desyncs=… overflows=… iso_err=… urb_err=…` | Per-stream statistics. `overflows` counts packets whose data didn't fit the buffer: expected in bulk when the source standard differs from the buffer size (for example a PAL source captured at 720x480), and in small bursts when the source's field timing is irregular. A clean capture reads 0 in every field except `frames`. |
+| `stream stopped: frames=… no_buffer=… desyncs=… overflows=… iso_err=… urb_err=… partial=…` | Per-stream statistics. `partial` counts frames dropped because a field was missing; 0 or 1 per start is normal. `overflows` counts packets whose data didn't fit the buffer: expected in bulk when the source standard differs from the buffer size (for example a PAL source captured at 720x480), and in small bursts when the source's field timing is irregular. A clean capture reads 0 in every field except `frames` and `partial`. |
 | `audio stopped: bytes=… errors=…` | Per-PCM-session statistics |
 | `unexpected TW9910 ID 0x..` / `hardware init failed (…)` | Probe failed: decoder not answering |
 | `audio interface busy (…): no audio` | Interface 2 claimed by something else |
@@ -412,8 +423,17 @@ bridge's control path until a power cycle.
 
 - **PAL line count:** 287 of 288 lines per field (bridge ceiling `0x0121`), measured
   on a locked source. Rows 574–575 are black.
-- **Start-up frames:** one or two one-field frames in the first quarter second of a
-  stream (§6.3).
+- **Input switch can leave "no signal" until the next stream** (observed twice,
+  2026-12-03, not deterministic). Sequence: select S-Video (nothing connected there),
+  run a capture on it, stop, select Composite while idle. `ENUM_INPUT` then reported
+  no signal for 12 s and longer, although the source was present; starting a stream
+  locked it at once, and that stream's first frames were unlocked (`no locked video
+  signal` in the log, overflows). A plain idle switch to S-Video and back relocked
+  within 1 s, and switching during a stream relocked within 0.5 s. Suspect:
+  `hw_stream_off` powers the decoder's analog paths down (`ACNTL1 |= 0x0e`) while the
+  mux is on the dead input. Not investigated further.
+- **S-Video input with only Composite connected** sometimes reports lock. Don't rely
+  on the unused input reading "no signal".
 - **No VBI capture.** The hardware is reported to support 720x608 (PAL) and 720x512
   (NTSC) with VBI lines. The bridge control for it isn't known yet.
 - **Fixed geometry:** one size per standard, no scaling or cropping controls, no

@@ -154,10 +154,6 @@ replace `-f alsa -i hw:GVUSB2` with `-f pulse -i <GV-USB2 source name>`.
 `pactl list short sources` shows the name; it looks like
 `alsa_input.usb-I-O_DATA_I-O_DATA_GV-USB2_000000000000001-00.stereo-fallback`.
 
-The first few frames after a capture starts can be incomplete (see
-[Troubleshooting](#troubleshooting)). For archival work, start the capture a moment
-before the material you need.
-
 ### VrecordQt6
 
 Set **Input Mode** to **UVC**. On the UVC tab, pick the GV-USB2 video device and the
@@ -266,7 +262,7 @@ Start with `./scripts/setup-linux.sh --check` and `sudo dmesg | grep -i gvusb2`.
 |---|---|
 | Installer says the GV-USB2 is capturing | It lists who: an app has the video device open (OBS, ffmpeg, a VrecordQt6 preview, a browser), or audio is being recorded. A sound-settings window showing input levels counts too. Stop it and retry. |
 | App can't find the device after a replug or reload | The `/dev/videoN` number changed. Pick the device again, or use the stable `/dev/v4l/by-id/…GV-USB2…` name. |
-| First frames of a capture are half black or jumpy | Known start-up behaviour: in the first quarter second, one or two frames can carry only one of their two fields. Everything after is complete. Trim the first second, or start early. |
+| "No signal" after switching inputs, although the source is playing | Seen occasionally after capturing on the other input. Start a preview or capture: the driver locks as soon as a stream starts. |
 | `modprobe -r gvusb2` says "in use" | The sound server holds the audio card. Use `sudo ./scripts/setup-linux.sh --reload` or `--uninstall`. |
 | "kernel headers for … are missing" | Install the headers package the message names. If you just upgraded the kernel, reboot first. |
 | Build failed | Read `/var/lib/dkms/gvusb2/<version>/build/make.log`. Kernels older than 5.15 haven't been tested. |

@@ -716,3 +716,16 @@ now, commit and push this to a private github repo".
   defect + proposed fix, overflows meaning, unload mechanism, review findings),
   protocol notes (287 lines measured).
 - Driver source NOT changed in this pass (pushed driver = tested driver).
+
+## Session — 2026-12-03 (evening, cont.) — start-up one-field frames fixed
+Prompt: "yes apply the fix".
+- gvusb2.c status_packet: whole frames only (start at frame-end marker; deliver only
+  when both fields stored data; else drop + reuse buffer, `partial` counter;
+  RESYNC_MAX=8 status packets safety net). blank_buf() factored out; got[2], skipped.
+- Baseline (old build) vs fixed build, same script (10 starts x 12 frames, locked PAL):
+  5/120 incomplete (starts 1,2,4,6,9; frame 0/3/5) -> 0/120. Driver log: partial=1 in
+  9 of 10 starts. Per-frame delta steady 40.0 ms. Long run 300 frames: 0 errors.
+- Reloaded with `pkexec setup-linux.sh --reload` (user typed the password).
+- Side finding while testing inputs: Composite "no signal" until the next stream after
+  a capture on the dead S-Video input (2 of 3 tries) — documented, not fixed.
+- Not tested: NTSC source with the new rule.
