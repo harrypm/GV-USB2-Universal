@@ -595,3 +595,7 @@ thing reload the deriver"; "commit and fix".
   root cause of the missing signal NOT found.
 - Driver enum_input reports non-current inputs as status 0 ("ok") — misleading in
   v4l2-ctl/OBS; only the current input's status is real.
+- Final pass ("do a final quick pass, then reload" for Vrecord Qt6 testing): S_INPUT
+  now marks the cached STATUS1 as VDLOSS and re-polls in 100 ms, so the new input
+  never shows the old input's status. S_STD while streaming stays -EBUSY on a
+  PAL<->NTSC change (apps restart the stream). Reloaded 00:32: 50/50 frames, 0 errors.

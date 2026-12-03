@@ -1056,9 +1056,16 @@ static int vidioc_s_input(struct file *file, void *fh, unsigned int i)
 		return -EINVAL;
 	mutex_lock(&dev->hw_lock);
 	r = tw_set_input(dev, i);
-	mutex_unlock(&dev->hw_lock);
-	if (!r)
+	if (!r && i != dev->input) {
 		dev->input = i;
+		/* the cached STATUS1 belongs to the old input: report no
+		 * signal until the status poll (rescheduled now) re-reads it */
+		dev->st1 = ST1_VDLOSS;
+	}
+	mutex_unlock(&dev->hw_lock);
+	if (!r && !dev->disconnected)
+		mod_delayed_work(system_wq, &dev->status_work,
+				 msecs_to_jiffies(100));
 	return r;
 }
 
