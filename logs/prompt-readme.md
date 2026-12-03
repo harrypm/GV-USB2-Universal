@@ -599,3 +599,20 @@ thing reload the deriver"; "commit and fix".
   now marks the cached STATUS1 as VDLOSS and re-polls in 100 ms, so the new input
   never shows the old input's status. S_STD while streaming stays -EBUSY on a
   PAL<->NTSC change (apps restart the stream). Reloaded 00:32: 50/50 frames, 0 errors.
+
+## Session — 2026-12-03 — ALSA audio in the native driver
+Prompt: "continue GV-USB2 driver sessioin".
+- Picked up uncommitted work (audio defines/struct only + field order -> INTERLACED_TB)
+  and implemented audio in src/linux/gvusb2.c: video probe claims interface 2,
+  ALSA card "GVUSB2", PCM open sets altsetting 1 + ADC init, close restores alt 0;
+  managed vmalloc buffer; teardown from either interface's disconnect.
+- Build clean. Reloaded via pkexec 00:51: "ready as video2 ... audio GVUSB2";
+  lsusb -t shows If 2 Driver=gvusb2; PipeWire source appears.
+- arecord hw:GVUSB2 5 s -> 960000 B; 20 s -> 20.03 s wall, 0 errors. Content: 1 kHz
+  tone clipped at full scale (LE correct; byte-swapped is garbage).
+- Audio + v4l2-ctl 150 frames concurrently: both 0 errors. Video signal VDLOSS
+  (STATUS1 0x83) throughout — picture not checked.
+- gvusb2-kattach --reset mid-recording: arecord read error "No such device", no
+  WARN/BUG, re-probe with audio; PipeWire re-grabs the card (direct hw open then
+  EBUSY — expected). parecord via PipeWire OK.
+- Open: clipping cause (source level vs ADC/GPIO gain), userspace lib audio.

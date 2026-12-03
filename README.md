@@ -9,7 +9,8 @@ raw capture CLI.
 > `libgvusb2` + `gvusb2-capture` + `gvusb2-webcam` + a diagnostic toolset are
 > functional; byte order verified UYVY; kernel-driver A/B oracle completed with
 > full register diff. Known limitation: PAL delivers 480 of 576 lines (tail filled
-> black); NTSC 720x480 is complete. Audio capture is the next milestone, then VBI
+> black); NTSC 720x480 is complete. Audio: the native driver (src/linux) exposes an
+> ALSA capture card "GVUSB2" (S16LE 48 kHz stereo). Next milestone: VBI
 > (720x608/512). See [docs/PLAN.md](docs/PLAN.md) and
 > [dev-notes/DEV-NOTES.md](dev-notes/DEV-NOTES.md).
 

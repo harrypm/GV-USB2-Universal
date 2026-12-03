@@ -1,6 +1,6 @@
 # GV-USB2-Universal — dev notes
 
-Updated: 2026-12-03 (PAL bridge V-window fix + native driver src/linux;
+Updated: 2026-12-03 (ALSA audio in the native driver; PAL bridge V-window fix;
 earlier: 2026-12-02 cleanup pass on top of the 2026-11-04 "state functioning"
 restore point — still NOT production ready).
 Full session history: `logs/prompt-readme.md`.
@@ -19,6 +19,18 @@ Full session history: `logs/prompt-readme.md`.
 - Native V4L2 driver `src/linux/gvusb2.c` (own code, not the reference clone):
   /dev/videoN, auto standard via 500 ms STATUS1 poll, `scripts/install-driver.sh`
   (DKMS, not installed on this host — load with insmod).
+- **Audio (2026-12-03)**: same module claims interface 2 (usb_driver_claim_interface
+  from the video probe) and registers ALSA card "GVUSB2" (hw:GVUSB2, PipeWire source
+  "GV-USB2"). Raw S16LE 48 kHz stereo, no headers; isoc 0x84, bInterval 4 = 1 ms,
+  192 B/packet; 8 URBs x 8 packets. PCM open = altsetting 1 + ADC init (0x0002|=0x30,
+  0x0000 bits 0x30=0x10, 0x0500=0, 0x050c=1); close = altsetting 0. Card holds a
+  v4l2_dev ref (private_free) so an open PCM survives unplug. Verified: 20 s capture
+  = 20.03 s wall, 0 errors; audio+video together 0 errors; port reset mid-recording
+  -> arecord "No such device", clean re-probe, no kernel warnings. Live input was a
+  1 kHz tone CLIPPED at +/-32767 (LE decode confirmed: smooth edges) — source level
+  vs ADC gain not yet determined.
+- Field order now V4L2_FIELD_INTERLACED_TB (first field lands on even lines, both
+  standards; plain INTERLACED implied bottom-first for NTSC).
 - Native kernel driver (reference clone, patched): default standard PAL_B,
   mask-based resolution (any 625/50 = 720x576), stream-start crop = proven
   sequence (13/f4/12/d2 + 07&=0x0f), isoc debug counters (urbs/pkts/data/status/
@@ -165,9 +177,8 @@ Full session history: `logs/prompt-readme.md`.
 1. **PAL/NTSC resolution output** — PAL V window fixed 2026-12-03 (V end 0x0121,
    ~286 lines/field free-running). Verify full 288/field + bottom 96 rows of real
    picture on a LOCKED PAL source; if 2 lines short, try decoder VDELAY/VACTIVE.
-2. **Audio capture** (interface 2, altsetting 1, isoc ep 0x84, 256 B packets, raw
-   S16LE 48k stereo; ADC init: bridge 0x0002/0x0000 GPIO 0x30 + 0x0500=0x00 +
-   0x050c=0x01) — then VBI pin mode (user: hardware supports 720x608 PAL /
+2. ~~Audio capture~~ done in the native driver 2026-12-03 (check clipping with a
+   known-level source; userspace lib still has no audio) — then VBI pin mode (user: hardware supports 720x608 PAL /
    720x512 NTSC with VBI) — bridge reg beyond 0x0103, TBD.
 3. Windows port (WinUSB + softcam DirectShow), macOS port (CMIO extension).
 4. Optional: no-signal slate for gvusb2-webcam; OBS control surface (v4l2loopback

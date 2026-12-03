@@ -24,6 +24,8 @@
  *    V4L2_EVENT_SOURCE_CHANGE so apps can reconfigure
  *  - frame size/interval enumeration, exact 30000/1001 and 25 fps
  *  - UYVY (native) and YUYV (byte-swapped) formats
+ *  - audio in the same module: interface 2 is claimed by the video probe
+ *    and exposed as an ALSA capture card ("GVUSB2", S16LE 48 kHz stereo)
  */
 #include <linux/delay.h>
 #include <linux/module.h>
@@ -37,6 +39,9 @@
 #include <media/v4l2-ioctl.h>
 #include <media/videobuf2-v4l2.h>
 #include <media/videobuf2-vmalloc.h>
+#include <sound/core.h>
+#include <sound/initval.h>
+#include <sound/pcm.h>
 
 #define DRV_NAME "gvusb2"
 
@@ -52,6 +57,13 @@ MODULE_PARM_DESC(auto_std, "Detect and follow PAL/NTSC automatically (default: o
 #define NUM_URBS        16
 #define NUM_PACKETS     64
 #define TW9910_ADDR     0x44
+/* audio: interface 2, isoc IN 0x84, raw S16LE 48 kHz stereo, no headers */
+#define AUDIO_IFNUM     2
+#define EP_AUDIO        0x84
+#define AUD_PKT_SIZE    256
+#define AUD_URBS        8
+#define AUD_PACKETS     8               /* 8 ms per URB at 1 ms per packet */
+
 #define WIDTH           720
 #define BPL             (WIDTH * 2)
 
@@ -136,7 +148,25 @@ struct gvusb2 {
 
 	/* stats, reported at stream stop */
 	u64 frames, no_buf, desyncs, overflows, iso_errs, urb_errs;
+
+	/* audio: ALSA capture on interface 2 (optional; absent if setup
+	 * failed). aintf/card are set at probe and cleared by aud_teardown()
+	 * under hw_lock; the card holds a v4l2_dev reference */
+	struct usb_interface *aintf;
+	int aalt;
+	unsigned int ainterval;
+	struct snd_card *card;
+	struct urb *aurbs[AUD_URBS];
+	bool aud_on;                    /* URBs in flight (PCM open) */
+	spinlock_t aslock;              /* asub, arunning, apos, aperiod */
+	struct snd_pcm_substream *asub;
+	bool arunning;
+	unsigned int apos;              /* write position in the ring, bytes */
+	unsigned int aperiod;           /* bytes since the last period */
+	u64 aud_bytes, aud_errs;
 };
+
+static struct usb_driver gvusb2_driver;
 
 static inline bool is_pal(v4l2_std_id std)
 {
@@ -532,7 +562,7 @@ static void finish_frame(struct gvusb2 *dev)
 		swap_pairs(vb2_plane_vaddr(vb, 0), size / 2);
 	vb2_set_plane_payload(vb, 0, size);
 	dev->cur->vb.sequence = dev->sequence++;
-	dev->cur->vb.field = V4L2_FIELD_INTERLACED;
+	dev->cur->vb.field = V4L2_FIELD_INTERLACED_TB;
 	vb->timestamp = ktime_get_ns();
 	vb2_buffer_done(vb, VB2_BUF_STATE_DONE);
 	dev->frames++;
@@ -909,7 +939,10 @@ static void fill_pix(struct gvusb2 *dev, struct v4l2_pix_format *pix,
 	pix->width = WIDTH;
 	pix->height = std_height(dev->fmt_std);
 	pix->pixelformat = pixfmt;
-	pix->field = V4L2_FIELD_INTERLACED;
+	/* the first field received lands on the even (top) lines: always
+	 * top field first in time, for NTSC too (plain INTERLACED would
+	 * tell apps NTSC is bottom first) */
+	pix->field = V4L2_FIELD_INTERLACED_TB;
 	pix->bytesperline = BPL;
 	pix->sizeimage = BPL * pix->height;
 	pix->colorspace = V4L2_COLORSPACE_SMPTE170M;
@@ -1201,6 +1234,404 @@ static int s_ctrl(struct v4l2_ctrl *c)
 static const struct v4l2_ctrl_ops gvusb2_ctrl_ops = { .s_ctrl = s_ctrl };
 
 /* ---------------------------------------------------------------------- */
+/* audio: ALSA capture, raw S16LE 48 kHz stereo on isoc 0x84                */
+/* ---------------------------------------------------------------------- */
+
+/* audio ADC: GPIO 4/5 outputs, AC97 off, I2S on (2019 driver's reset_adc) */
+static int adc_init(struct gvusb2 *dev)
+{
+	int r = reg_mask(dev, 0x0002, 0x30, 0x30);
+
+	if (!r)
+		r = reg_mask(dev, 0x0000, 0x30, 0x10);
+	if (!r)
+		r = reg_write(dev, 0x0500, 0x00);
+	if (!r)
+		r = reg_write(dev, 0x050c, 0x01);
+	return r;
+}
+
+/* copy into the ring (aslock held); true if a period boundary passed */
+static bool aud_copy(struct gvusb2 *dev, const u8 *src, unsigned int len)
+{
+	struct snd_pcm_runtime *rt = dev->asub->runtime;
+	unsigned int size = frames_to_bytes(rt, rt->buffer_size);
+	unsigned int psize = frames_to_bytes(rt, rt->period_size);
+
+	dev->aperiod += len;
+	while (len) {
+		unsigned int n = min(len, size - dev->apos);
+
+		memcpy(rt->dma_area + dev->apos, src, n);
+		dev->apos += n;
+		if (dev->apos >= size)
+			dev->apos = 0;
+		src += n;
+		len -= n;
+	}
+	if (dev->aperiod < psize)
+		return false;
+	dev->aperiod %= psize;
+	return true;
+}
+
+static void aud_complete(struct urb *urb)
+{
+	struct gvusb2 *dev = urb->context;
+	struct snd_pcm_substream *elapsed = NULL;
+	unsigned long flags;
+	int i, r;
+
+	switch (urb->status) {
+	case 0:
+		break;
+	case -ECONNRESET:
+	case -ENOENT:
+	case -ESHUTDOWN:
+	case -ENODEV:
+		return;
+	default:
+		dev->aud_errs++;
+		goto resubmit;
+	}
+
+	spin_lock_irqsave(&dev->aslock, flags);
+	for (i = 0; i < urb->number_of_packets; i++) {
+		struct usb_iso_packet_descriptor *d = &urb->iso_frame_desc[i];
+
+		if (d->status < 0) {
+			dev->aud_errs++;
+			continue;
+		}
+		dev->aud_bytes += d->actual_length;
+		if (dev->arunning && dev->asub && d->actual_length &&
+		    aud_copy(dev, urb->transfer_buffer + d->offset,
+			     d->actual_length))
+			elapsed = dev->asub;
+	}
+	spin_unlock_irqrestore(&dev->aslock, flags);
+	if (elapsed)
+		snd_pcm_period_elapsed(elapsed);
+
+resubmit:
+	if (!READ_ONCE(dev->aud_on) || dev->disconnected)
+		return;
+	for (i = 0; i < urb->number_of_packets; i++) {
+		urb->iso_frame_desc[i].status = 0;
+		urb->iso_frame_desc[i].actual_length = 0;
+	}
+	r = usb_submit_urb(urb, GFP_ATOMIC);
+	if (r && r != -EPERM)
+		dev_dbg(&dev->intf->dev, "audio urb resubmit failed (%d)\n", r);
+}
+
+static void aud_free_urbs(struct gvusb2 *dev)
+{
+	int i;
+
+	for (i = 0; i < AUD_URBS; i++) {
+		if (!dev->aurbs[i])
+			continue;
+		kfree(dev->aurbs[i]->transfer_buffer);
+		usb_free_urb(dev->aurbs[i]);
+		dev->aurbs[i] = NULL;
+	}
+}
+
+static int aud_alloc_urbs(struct gvusb2 *dev)
+{
+	int i, p;
+
+	for (i = 0; i < AUD_URBS; i++) {
+		struct urb *urb = usb_alloc_urb(AUD_PACKETS, GFP_KERNEL);
+
+		if (!urb)
+			goto fail;
+		dev->aurbs[i] = urb;
+		urb->transfer_buffer = kzalloc(AUD_PACKETS * AUD_PKT_SIZE,
+					       GFP_KERNEL);
+		if (!urb->transfer_buffer)
+			goto fail;
+		urb->dev = dev->udev;
+		urb->pipe = usb_rcvisocpipe(dev->udev, EP_AUDIO);
+		urb->transfer_buffer_length = AUD_PACKETS * AUD_PKT_SIZE;
+		urb->complete = aud_complete;
+		urb->context = dev;
+		urb->interval = dev->ainterval;
+		urb->number_of_packets = AUD_PACKETS;
+		urb->transfer_flags = URB_ISO_ASAP;
+		for (p = 0; p < AUD_PACKETS; p++) {
+			urb->iso_frame_desc[p].offset = p * AUD_PKT_SIZE;
+			urb->iso_frame_desc[p].length = AUD_PKT_SIZE;
+		}
+	}
+	return 0;
+fail:
+	aud_free_urbs(dev);
+	return -ENOMEM;
+}
+
+static void aud_kill_urbs(struct gvusb2 *dev)
+{
+	int i;
+
+	WRITE_ONCE(dev->aud_on, false);
+	for (i = 0; i < AUD_URBS; i++)
+		usb_kill_urb(dev->aurbs[i]);
+}
+
+static const struct snd_pcm_hardware aud_hw = {
+	.info = SNDRV_PCM_INFO_MMAP | SNDRV_PCM_INFO_MMAP_VALID |
+		SNDRV_PCM_INFO_INTERLEAVED | SNDRV_PCM_INFO_BLOCK_TRANSFER |
+		SNDRV_PCM_INFO_BATCH,
+	.formats = SNDRV_PCM_FMTBIT_S16_LE,
+	.rates = SNDRV_PCM_RATE_48000,
+	.rate_min = 48000,
+	.rate_max = 48000,
+	.channels_min = 2,
+	.channels_max = 2,
+	.buffer_bytes_max = 256 * 1024,
+	.period_bytes_min = 192 * AUD_PACKETS,  /* one URB */
+	.period_bytes_max = 64 * 1024,
+	.periods_min = 2,
+	.periods_max = 1024,
+};
+
+/* open: altsetting + ADC + URBs (the stream runs until close) */
+static int aud_open(struct snd_pcm_substream *sub)
+{
+	struct gvusb2 *dev = snd_pcm_substream_chip(sub);
+	unsigned long flags;
+	int i, r;
+
+	sub->runtime->hw = aud_hw;
+
+	mutex_lock(&dev->hw_lock);
+	if (dev->disconnected || !dev->aintf) {
+		r = -ENODEV;
+		goto out;
+	}
+	r = usb_set_interface(dev->udev, AUDIO_IFNUM, dev->aalt);
+	if (!r)
+		r = adc_init(dev);
+	if (r)
+		goto fail;
+
+	spin_lock_irqsave(&dev->aslock, flags);
+	dev->asub = sub;
+	dev->arunning = false;
+	spin_unlock_irqrestore(&dev->aslock, flags);
+	dev->aud_bytes = dev->aud_errs = 0;
+
+	WRITE_ONCE(dev->aud_on, true);
+	for (i = 0; i < AUD_URBS; i++) {
+		r = usb_submit_urb(dev->aurbs[i], GFP_KERNEL);
+		if (r) {
+			dev_err(&dev->intf->dev, "audio urb submit failed (%d)\n", r);
+			aud_kill_urbs(dev);
+			spin_lock_irqsave(&dev->aslock, flags);
+			dev->asub = NULL;
+			spin_unlock_irqrestore(&dev->aslock, flags);
+			goto fail;
+		}
+	}
+	goto out;
+fail:
+	usb_set_interface(dev->udev, AUDIO_IFNUM, 0);
+out:
+	mutex_unlock(&dev->hw_lock);
+	return r;
+}
+
+static int aud_close(struct snd_pcm_substream *sub)
+{
+	struct gvusb2 *dev = snd_pcm_substream_chip(sub);
+	unsigned long flags;
+
+	mutex_lock(&dev->hw_lock);
+	aud_kill_urbs(dev);
+	if (!dev->disconnected && dev->aintf)
+		usb_set_interface(dev->udev, AUDIO_IFNUM, 0);   /* free bandwidth */
+	mutex_unlock(&dev->hw_lock);
+
+	spin_lock_irqsave(&dev->aslock, flags);
+	dev->asub = NULL;
+	dev->arunning = false;
+	spin_unlock_irqrestore(&dev->aslock, flags);
+
+	dev_info(&dev->intf->dev, "audio stopped: bytes=%llu errors=%llu\n",
+		 dev->aud_bytes, dev->aud_errs);
+	return 0;
+}
+
+static int aud_prepare(struct snd_pcm_substream *sub)
+{
+	struct gvusb2 *dev = snd_pcm_substream_chip(sub);
+	unsigned long flags;
+
+	spin_lock_irqsave(&dev->aslock, flags);
+	dev->apos = 0;
+	dev->aperiod = 0;
+	spin_unlock_irqrestore(&dev->aslock, flags);
+	return 0;
+}
+
+static int aud_trigger(struct snd_pcm_substream *sub, int cmd)
+{
+	struct gvusb2 *dev = snd_pcm_substream_chip(sub);
+	bool run;
+
+	switch (cmd) {
+	case SNDRV_PCM_TRIGGER_START:
+	case SNDRV_PCM_TRIGGER_RESUME:
+		run = true;
+		break;
+	case SNDRV_PCM_TRIGGER_STOP:
+	case SNDRV_PCM_TRIGGER_SUSPEND:
+		run = false;
+		break;
+	default:
+		return -EINVAL;
+	}
+	spin_lock(&dev->aslock);
+	dev->arunning = run;
+	spin_unlock(&dev->aslock);
+	return 0;
+}
+
+static snd_pcm_uframes_t aud_pointer(struct snd_pcm_substream *sub)
+{
+	struct gvusb2 *dev = snd_pcm_substream_chip(sub);
+
+	return bytes_to_frames(sub->runtime, READ_ONCE(dev->apos));
+}
+
+static const struct snd_pcm_ops aud_ops = {
+	.open    = aud_open,
+	.close   = aud_close,
+	.prepare = aud_prepare,
+	.trigger = aud_trigger,
+	.pointer = aud_pointer,
+};
+
+static void aud_card_free(struct snd_card *card)
+{
+	struct gvusb2 *dev = card->private_data;
+
+	v4l2_device_put(&dev->v4l2_dev);
+}
+
+/* the altsetting carrying the 256-byte audio endpoint */
+static int find_audio_alt(struct usb_interface *intf, unsigned int *interval)
+{
+	int a, e;
+
+	for (a = 0; a < intf->num_altsetting; a++) {
+		struct usb_host_interface *alt = &intf->altsetting[a];
+
+		for (e = 0; e < alt->desc.bNumEndpoints; e++) {
+			struct usb_endpoint_descriptor *ep = &alt->endpoint[e].desc;
+
+			if (ep->bEndpointAddress == EP_AUDIO &&
+			    usb_endpoint_xfer_isoc(ep) &&
+			    le16_to_cpu(ep->wMaxPacketSize) == AUD_PKT_SIZE) {
+				*interval = 1 << (max_t(int, ep->bInterval, 1) - 1);
+				return alt->desc.bAlternateSetting;
+			}
+		}
+	}
+	return -ENODEV;
+}
+
+/* claim interface 2 and register the ALSA card; failure is not fatal */
+static void aud_setup(struct gvusb2 *dev)
+{
+	struct usb_interface *aintf = usb_ifnum_to_if(dev->udev, AUDIO_IFNUM);
+	struct snd_card *card;
+	struct snd_pcm *pcm;
+	int alt, r;
+
+	if (!aintf)
+		return;
+	alt = find_audio_alt(aintf, &dev->ainterval);
+	if (alt < 0)
+		return;
+	r = usb_driver_claim_interface(&gvusb2_driver, aintf, dev);
+	if (r) {
+		dev_warn(&dev->intf->dev, "audio interface busy (%d): no audio\n", r);
+		return;
+	}
+	dev->aintf = aintf;
+	dev->aalt = alt;
+
+	r = aud_alloc_urbs(dev);
+	if (r)
+		goto release;
+	r = snd_card_new(&dev->intf->dev, SNDRV_DEFAULT_IDX1, "GVUSB2",
+			 THIS_MODULE, 0, &card);
+	if (r)
+		goto release;
+	strscpy(card->driver, DRV_NAME, sizeof(card->driver));
+	strscpy(card->shortname, "GV-USB2", sizeof(card->shortname));
+	snprintf(card->longname, sizeof(card->longname),
+		 "I-O DATA GV-USB2 at usb-%s-%s", dev->udev->bus->bus_name,
+		 dev->udev->devpath);
+
+	r = snd_pcm_new(card, "GV-USB2", 0, 0, 1, &pcm);
+	if (r) {
+		snd_card_free(card);
+		goto release;
+	}
+	pcm->private_data = dev;
+	strscpy(pcm->name, "GV-USB2 Analog Audio", sizeof(pcm->name));
+	snd_pcm_set_ops(pcm, SNDRV_PCM_STREAM_CAPTURE, &aud_ops);
+	snd_pcm_set_managed_buffer_all(pcm, SNDRV_DMA_TYPE_VMALLOC, NULL, 0, 0);
+
+	/* the card (and any open PCM) keeps dev alive */
+	v4l2_device_get(&dev->v4l2_dev);
+	card->private_data = dev;
+	card->private_free = aud_card_free;
+
+	r = snd_card_register(card);
+	if (r) {
+		snd_card_free(card);            /* -> aud_card_free */
+		goto release;
+	}
+	dev->card = card;
+	return;
+
+release:
+	dev_warn(&dev->intf->dev, "audio setup failed (%d): no audio\n", r);
+	dev->aintf = NULL;
+	usb_set_intfdata(aintf, NULL);
+	usb_driver_release_interface(&gvusb2_driver, aintf);
+}
+
+/* stop audio and drop the card; from either interface's disconnect */
+static void aud_teardown(struct gvusb2 *dev)
+{
+	struct usb_interface *aintf;
+	struct snd_card *card;
+
+	mutex_lock(&dev->hw_lock);
+	aintf = dev->aintf;
+	card = dev->card;
+	dev->aintf = NULL;
+	dev->card = NULL;
+	aud_kill_urbs(dev);
+	mutex_unlock(&dev->hw_lock);
+
+	if (card)
+		snd_card_free_when_closed(card);
+	/* from the video interface's disconnect: let go of interface 2 too
+	 * (its own disconnect then sees no intfdata and returns) */
+	if (aintf && usb_get_intfdata(aintf)) {
+		usb_set_intfdata(aintf, NULL);
+		usb_driver_release_interface(&gvusb2_driver, aintf);
+	}
+}
+
+/* ---------------------------------------------------------------------- */
 /* USB driver                                                               */
 /* ---------------------------------------------------------------------- */
 
@@ -1209,6 +1640,7 @@ static void gvusb2_release(struct v4l2_device *v4l2_dev)
 	struct gvusb2 *dev = container_of(v4l2_dev, struct gvusb2, v4l2_dev);
 
 	free_urbs(dev);
+	aud_free_urbs(dev);
 	v4l2_ctrl_handler_free(&dev->ctrl);
 	v4l2_device_unregister(&dev->v4l2_dev);
 	usb_put_dev(dev->udev);
@@ -1268,6 +1700,7 @@ static int gvusb2_probe(struct usb_interface *intf,
 	mutex_init(&dev->hw_lock);
 	mutex_init(&dev->lock);
 	spin_lock_init(&dev->slock);
+	spin_lock_init(&dev->aslock);
 	INIT_LIST_HEAD(&dev->bufs);
 	INIT_DELAYED_WORK(&dev->status_work, status_work);
 
@@ -1349,11 +1782,14 @@ static int gvusb2_probe(struct usb_interface *intf,
 	if (r)
 		goto fail_v4l2;
 
+	aud_setup(dev);
 	schedule_delayed_work(&dev->status_work, msecs_to_jiffies(500));
-	dev_info(&intf->dev, "GV-USB2 ready as %s (TW9910 rev %d, %s%s)\n",
+	dev_info(&intf->dev, "GV-USB2 ready as %s (TW9910 rev %d, %s%s)%s%s\n",
 		 video_device_node_name(&dev->vdev), dev->tw_rev,
 		 is_pal(dev->std) ? "PAL" : "NTSC",
-		 auto_std ? ", auto standard" : "");
+		 auto_std ? ", auto standard" : "",
+		 dev->card ? ", audio " : ", no audio",
+		 dev->card ? dev->card->id : "");
 	return 0;
 
 fail_v4l2:
@@ -1376,6 +1812,10 @@ static void gvusb2_disconnect(struct usb_interface *intf)
 	if (!dev)
 		return;
 	usb_set_intfdata(intf, NULL);
+	if (intf != dev->intf) {        /* interface 2 unbound on its own */
+		aud_teardown(dev);
+		return;
+	}
 
 	/* stop the status poller first: it takes dev->lock */
 	dev->disconnected = true;
@@ -1390,6 +1830,7 @@ static void gvusb2_disconnect(struct usb_interface *intf)
 	video_unregister_device(&dev->vdev);
 	mutex_unlock(&dev->lock);
 
+	aud_teardown(dev);
 	v4l2_device_put(&dev->v4l2_dev);
 }
 
