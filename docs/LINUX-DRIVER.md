@@ -35,7 +35,8 @@ the 2019 driver, each backed by a hardware finding:
 - No register dump at probe. Dumps after streaming wedged the bridge's control path.
 - Stream start waits for sync lock plus a settle delay. NTSC gets the 2019 crop
   override; PAL must not.
-- PAL/NTSC is detected automatically and followed while the device is open.
+- PAL/NTSC is detected automatically at probe and followed while streaming (§13:
+  the decoder is powered down between streams).
 - The bridge's vertical window is set per standard. This is what fixed PAL
   delivering 480 of 576 lines.
 - Audio lives in the same module.
@@ -241,8 +242,12 @@ Measured on a locked PAL source, ten stream starts of 12 frames each:
 After the change the driver dropped one partial frame internally in 9 of the 10
 starts; start-up takes about 0.07 s longer. Also checked: YUYV output, audio
 alongside, and an unlocked input (`STATUS1=0x83`), where whole frames still flow
-(about 9 per second in that test) with `partial=0`. **Not re-tested: NTSC**, because
-no NTSC source was connected. The rule doesn't depend on the standard.
+(about 9 per second in that test) with `partial=0`.
+
+NTSC was tested on 2026-12-04 with a locked colour-bar source (720x480): 20 starts of
+12 frames (10 YUYV, 10 UYVY) gave 0 incomplete frames of 240, no blank rows in the
+frame, a mean frame interval of 33.365 ms over 300 frames, and a 300-frame capture
+with audio alongside ran with 0 errors.
 
 ## 7. Automatic standard and signal status
 
@@ -423,17 +428,30 @@ bridge's control path until a power cycle.
 
 - **PAL line count:** 287 of 288 lines per field (bridge ceiling `0x0121`), measured
   on a locked source. Rows 574–575 are black.
-- **Input switch can leave "no signal" until the next stream** (observed twice,
-  2026-12-03, not deterministic). Sequence: select S-Video (nothing connected there),
-  run a capture on it, stop, select Composite while idle. `ENUM_INPUT` then reported
-  no signal for 12 s and longer, although the source was present; starting a stream
-  locked it at once, and that stream's first frames were unlocked (`no locked video
-  signal` in the log, overflows). A plain idle switch to S-Video and back relocked
-  within 1 s, and switching during a stream relocked within 0.5 s. Suspect:
-  `hw_stream_off` powers the decoder's analog paths down (`ACNTL1 |= 0x0e`) while the
-  mux is on the dead input. Not investigated further.
-- **S-Video input with only Composite connected** sometimes reports lock. Don't rely
-  on the unused input reading "no signal".
+- **Signal status is only live while streaming** (confirmed 2026-12-04, NTSC source,
+  repeatable). `hw_stream_off` powers the decoder's clock and ADCs down
+  (`ACNTL1 |= 0x0e`), so `STATUS1` keeps the value it had when the last stream
+  stopped. The 500 ms status poll then re-reads that stale value. Effects seen:
+  - After a locked Composite stream, the idle switch to S-Video (nothing connected)
+    reads "ok" and `QUERYSTD` reports 525/60.
+  - After a stream on the dead S-Video input, Composite reads "no signal" and
+    `QUERYSTD` reports unknown for as long as the device is idle, with the source
+    playing. The next stream reads "ok" again.
+  - After a stream of 2–3 frames the frozen value is often `0x60` (no VLOCK yet).
+    `ENUM_INPUT` still says "ok", because it only reports VDLOSS and HLOCK.
+  - A stream start from a stale unlocked value takes about 3.3 s longer (4.5 s
+    instead of 1.2 s for 12 frames) and logs `no locked video signal`, although the
+    frames it delivers are complete and correct. `wait_lock()` polls the
+    powered-down decoder, and its "1000 ms" budget counts 10 ms per poll while a
+    poll really costs about 33 ms.
+  - By the same cause, automatic PAL/NTSC detection should also be frozen while
+    idle. This wasn't tested directly.
+
+  This replaces the 2026-12-03 entries "input switch can leave no signal" and
+  "S-Video sometimes reports lock", which were this effect. Proposed fix, not
+  applied: leave the decoder powered while idle (tri-state the outputs only), or
+  power it up before `wait_lock()` in `hw_stream_on`, and make `wait_lock()` count
+  real time.
 - **No VBI capture.** The hardware is reported to support 720x608 (PAL) and 720x512
   (NTSC) with VBI lines. The bridge control for it isn't known yet.
 - **Fixed geometry:** one size per standard, no scaling or cropping controls, no

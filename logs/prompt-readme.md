@@ -729,3 +729,24 @@ Prompt: "yes apply the fix".
 - Side finding while testing inputs: Composite "no signal" until the next stream after
   a capture on the dead S-Video input (2 of 3 tries) — documented, not fixed.
 - Not tested: NTSC source with the new rule.
+
+## Session — 2026-12-04 — NTSC test run
+Prompt: "NTSC soruce deployed run though testing quickly".
+- Source: NTSC colour bars + 1 kHz tone on Composite, auto-detected (720x480, 29.97).
+  Driver = 371a8d6 build (insmod-loaded), not changed in this session.
+- Whole-frame rule on NTSC: 10 starts x 12 frames YUYV + 10 x 12 UYVY -> 0/240
+  incomplete (2 of the first 10 starts got EBUSY, 0 frames, in 0.01 s — the device was
+  briefly held, VrecordQt6 was running; not a driver fault as far as seen).
+- Frame content: no blank rows 0-479, bars correct in a PNG. Timing over 300 frames:
+  mean 33.365 ms (min 31.13, max 40.48). 300 frames + 10 s audio together: 0 errors.
+- Audio: 1 kHz tone clipped (82 % of samples at full scale) — same known item as on
+  PAL (source level vs ADC without gain), not new.
+- Log before the tests showed a user capture of 216665 frames (about 2 h) with all
+  error counters 0.
+- NEW, confirmed: signal status is frozen while idle (decoder powered down at stream
+  stop). Idle S-Video (nothing connected) reads "ok" after a Composite stream;
+  Composite reads "no signal" after an S-Video stream until the next stream. A start
+  from a stale unlocked status takes +3.3 s (seen 4 times, each after a 2-3 frame
+  stream or stale 0x60/0x82) but delivers good frames. Explains both 2026-12-03 input
+  quirks. Documented in LINUX-DRIVER.md §13 with a proposed fix; not applied.
+- Left: input 0 Composite, YUYV, status ok. Docs/notes edited, not committed.

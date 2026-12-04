@@ -114,7 +114,7 @@ settings, or capture it from your app as shown below.
 | Setting | What happens |
 |---|---|
 | Input | `Composite` (input 0) or `S-Video` (input 1). You can switch while capturing. |
-| Standard (PAL/NTSC) | Detected automatically. When the source changes between PAL and NTSC, the driver follows within about a second, as long as nothing is capturing. While a capture is running the format can't change size, so stop it, then start again. |
+| Standard (PAL/NTSC) | Detected automatically. When the source changes between PAL and NTSC, the driver notices during a capture or preview, within about a second. The picture size can't change mid-capture, so stop it, then start again. Between captures the driver doesn't watch the signal. |
 | Pixel format | `UYVY` (native) or `YUYV` |
 | Field order | Interlaced, **top field first**, for both PAL and NTSC |
 | PAL picture | 574 of the 576 rows carry picture (287 lines per field). The bottom two rows are black: a limit of the hardware's capture window. |
@@ -268,7 +268,7 @@ Start with `./scripts/setup-linux.sh --check` and `sudo dmesg | grep -i gvusb2`.
 | Build failed | Read `/var/lib/dkms/gvusb2/<version>/build/make.log`. Kernels older than 5.15 haven't been tested. |
 | "Key was rejected by service" | Secure Boot: see [Secure Boot](#secure-boot). |
 | No `/dev/videoN` after plugging in | Check `--check` lists the stick at 480 Mbit/s. Make sure the old modules aren't loaded (`lsmod \| grep gvusb2_`). Replug. |
-| Black picture, input shows "no signal" | The decoder sees no sync. Check the cable is in the input you selected (Composite or S-Video) and the source is playing. If the stick has been on a long time across warm reboots, **unplug it for 10 seconds** to power-cycle it fully. |
+| Black picture, input shows "no signal" | The decoder sees no sync. Check the cable is in the input you selected (Composite or S-Video) and the source is playing. If the stick has been on a long time across warm reboots, **unplug it for 10 seconds** to power-cycle it fully. Note that the status shown between captures is the one from the end of the last capture: start a preview to get the current one. |
 | Picture rolls or is the wrong size | The source standard differs from the capture format. Stop the capture and start again: the driver has switched. Or set the standard by hand while not streaming. |
 | Audio device "busy" | PipeWire/PulseAudio owns it. Capture through PipeWire/PulseAudio (source "GV-USB2") instead of `hw:GVUSB2`. |
 | Audio distorts on loud passages | The source's line level is too hot for the GV-USB2's consumer-level input. Lower the output level at the source. |

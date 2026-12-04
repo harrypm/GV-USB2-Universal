@@ -212,9 +212,13 @@ Older state entries below are kept as history.
 
 ## Next steps (user-directed order)
 
-0. **Driver follow-ups from the final inspection** (before/alongside Windows): re-test
-   the whole-frame rule on an NTSC source; input-switch "no signal until next stream"
-   (try keeping ACNTL1 powered when idle); cancel status work in gvusb2_release; run
+0. **Driver follow-ups from the final inspection** (before/alongside Windows): ~~re-test
+   the whole-frame rule on an NTSC source~~ done 2026-12-04 (0/240 incomplete, 33.365 ms,
+   300 frames + audio clean); **signal status frozen while idle** (root cause of the
+   input-switch "no signal" and the S-Video false lock, confirmed 2026-12-04: decoder
+   powered down by hw_stream_off; also +3.3 s start after a 2-3 frame stream) — fix:
+   keep ACNTL1 powered when idle or power up before wait_lock, and make wait_lock
+   time-based; cancel status work in gvusb2_release; run
    the DKMS install path once (`sudo ./scripts/setup-linux.sh`); MODULE_VERSION.
 1. **PAL/NTSC resolution output** — DONE as far as the bridge allows: locked PAL source
    measured at 287 lines/field (V end 0x0121 ceiling), rows 574-575 black. The 288th
