@@ -1,0 +1,47 @@
+2026-12-09 02:09:34.370 [27472] GV-USB2 opened and set up (NTSC, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0)
+2026-12-09 02:09:34.428 [27472] detect (Composite): PAL source
+2026-12-09 02:09:34.428 [27472] SetFormat: PAL UYVY
+2026-12-09 02:09:34.856 [27472] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 02:09:35.811 [27472] video started (PAL, Composite): signal locked
+2026-12-09 02:09:36.100 [27472] video stopped: frames=3 dropped=0 partial=0 desyncs=0 overflows=0 iso_err=0 urb_err=0
+2026-12-09 02:09:36.100 [27472] video pin: delivered=2 gaps=0 refused=0 no_buffer=0
+2026-12-09 02:09:36.101 [27472] GV-USB2 closed
+2026-12-09 02:09:37.797 [14472] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0)
+2026-12-09 02:09:37.855 [14472] detect (Composite): PAL source
+2026-12-09 02:09:37.855 [14472] SetFormat: PAL UYVY
+2026-12-09 02:09:38.272 [14472] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 02:09:39.132 [14472] video started (PAL, Composite): signal locked
+2026-12-09 02:09:39.379 [14472] video stopped: frames=3 dropped=0 partial=0 desyncs=0 overflows=0 iso_err=0 urb_err=0
+2026-12-09 02:09:39.379 [14472] video pin: delivered=2 gaps=0 refused=0 no_buffer=0
+2026-12-09 02:09:39.380 [14472] GV-USB2 closed
+2026-12-09 02:09:41.064 [47240] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0)
+2026-12-09 02:09:41.122 [47240] detect (Composite): PAL source
+2026-12-09 02:09:41.122 [47240] SetFormat: PAL UYVY
+2026-12-09 02:09:41.552 [47240] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 02:09:42.411 [47240] video started (PAL, Composite): signal locked
+2026-12-09 02:09:42.659 [47240] video stopped: frames=3 dropped=0 partial=0 desyncs=0 overflows=0 iso_err=0 urb_err=0
+2026-12-09 02:09:42.659 [47240] video pin: delivered=2 gaps=0 refused=0 no_buffer=0
+2026-12-09 02:09:42.660 [47240] GV-USB2 closed
+2026-12-09 02:09:44.291 [19704] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0)
+2026-12-09 02:09:44.349 [19704] detect (Composite): PAL source
+2026-12-09 02:09:44.349 [19704] SetFormat: PAL UYVY
+2026-12-09 02:09:44.762 [19704] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 02:09:45.621 [19704] video started (PAL, Composite): signal locked
+2026-12-09 02:09:51.400 [19704] video: the source changed to NTSC while capturing PAL - ending the stream (a running capture cannot change frame size; restart it, with the size on Auto it opens as NTSC)
+2026-12-09 02:09:51.487 [19704] video stopped: frames=116 dropped=0 partial=0 desyncs=0 overflows=7706 iso_err=0 urb_err=0
+2026-12-09 02:09:51.488 [19704] video pin: delivered=116 gaps=0 refused=0 no_buffer=0
+2026-12-09 02:09:51.488 [19704] GV-USB2 closed
+2026-12-09 02:09:52.252 [27696] GV-USB2 opened and set up (NTSC, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0)
+2026-12-09 02:09:52.310 [27696] detect (Composite): NTSC source
+2026-12-09 02:09:52.311 [27696] SetFormat: NTSC UYVY
+2026-12-09 02:09:52.744 [27696] video pin connected: NTSC 720x480 UYVY VIH2
+2026-12-09 02:09:53.671 [27696] video started (NTSC, Composite): signal locked
+2026-12-09 02:09:59.441 [27696] video: the source changed to PAL while capturing NTSC - ending the stream (a running capture cannot change frame size; restart it, with the size on Auto it opens as PAL)
+2026-12-09 02:09:59.527 [27696] video stopped: frames=147 dropped=0 partial=0 desyncs=0 overflows=4682 iso_err=0 urb_err=0
+2026-12-09 02:09:59.527 [27696] video pin: delivered=147 gaps=0 refused=0 no_buffer=0
+2026-12-09 02:09:59.528 [27696] GV-USB2 closed
+2026-12-09 02:10:00.279 [27044] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0)
+2026-12-09 02:10:00.337 [27044] detect (Composite): PAL source
+2026-12-09 02:10:00.338 [27044] SetFormat: PAL UYVY
+2026-12-09 02:10:00.784 [27044] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 02:10:01.642 [27044] video started (PAL, Composite): signal locked

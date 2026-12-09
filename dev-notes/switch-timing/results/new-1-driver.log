@@ -1,0 +1,47 @@
+2026-12-09 02:10:27.068 [45368] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 31 ms, setup 453 ms)
+2026-12-09 02:10:27.126 [45368] detect (Composite): PAL source
+2026-12-09 02:10:27.126 [45368] SetFormat: PAL UYVY
+2026-12-09 02:10:27.550 [45368] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 02:10:27.801 [45368] video started (PAL, Composite) in 234 ms: signal locked
+2026-12-09 02:10:28.046 [45368] video stopped: frames=2 dropped=0 partial=0 desyncs=0 overflows=0 iso_err=0 urb_err=0
+2026-12-09 02:10:28.047 [45368] video pin: delivered=2 gaps=0 refused=0 no_buffer=0
+2026-12-09 02:10:28.047 [45368] GV-USB2 closed
+2026-12-09 02:10:29.696 [49472] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 47 ms, setup 453 ms)
+2026-12-09 02:10:29.754 [49472] detect (Composite): PAL source
+2026-12-09 02:10:29.754 [49472] SetFormat: PAL UYVY
+2026-12-09 02:10:30.177 [49472] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 02:10:30.464 [49472] video started (PAL, Composite) in 265 ms: signal locked
+2026-12-09 02:10:30.711 [49472] video stopped: frames=3 dropped=0 partial=0 desyncs=0 overflows=0 iso_err=0 urb_err=0
+2026-12-09 02:10:30.711 [49472] video pin: delivered=2 gaps=0 refused=0 no_buffer=0
+2026-12-09 02:10:30.712 [49472] GV-USB2 closed
+2026-12-09 02:10:32.341 [40512] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 47 ms, setup 437 ms)
+2026-12-09 02:10:32.432 [40512] detect (Composite): PAL source
+2026-12-09 02:10:32.432 [40512] SetFormat: PAL UYVY
+2026-12-09 02:10:32.847 [40512] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 02:10:33.067 [40512] video started (PAL, Composite) in 203 ms: signal locked
+2026-12-09 02:10:33.314 [40512] video stopped: frames=3 dropped=0 partial=0 desyncs=0 overflows=0 iso_err=0 urb_err=0
+2026-12-09 02:10:33.314 [40512] video pin: delivered=2 gaps=0 refused=0 no_buffer=0
+2026-12-09 02:10:33.315 [40512] GV-USB2 closed
+2026-12-09 02:10:34.953 [28952] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 47 ms, setup 453 ms)
+2026-12-09 02:10:35.011 [28952] detect (Composite): PAL source
+2026-12-09 02:10:35.011 [28952] SetFormat: PAL UYVY
+2026-12-09 02:10:35.483 [28952] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 02:10:35.671 [28952] video started (PAL, Composite) in 187 ms: signal locked
+2026-12-09 02:10:41.755 [28952] video: the source changed to NTSC while capturing PAL - ending the stream (a running capture cannot change frame size; restart it, with the size on Auto it opens as NTSC)
+2026-12-09 02:10:41.844 [28952] video stopped: frames=131 dropped=0 partial=2 desyncs=0 overflows=5272 iso_err=0 urb_err=0
+2026-12-09 02:10:41.844 [28952] video pin: delivered=131 gaps=2 refused=0 no_buffer=0
+2026-12-09 02:10:41.845 [28952] GV-USB2 closed
+2026-12-09 02:10:42.596 [2060] GV-USB2 opened and set up (NTSC, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 32 ms, setup 453 ms)
+2026-12-09 02:10:42.654 [2060] detect (Composite): NTSC source
+2026-12-09 02:10:42.654 [2060] SetFormat: NTSC UYVY
+2026-12-09 02:10:43.100 [2060] video pin connected: NTSC 720x480 UYVY VIH2
+2026-12-09 02:10:43.371 [2060] video started (NTSC, Composite) in 250 ms: signal locked
+2026-12-09 02:10:49.854 [2060] video: the source changed to PAL while capturing NTSC - ending the stream (a running capture cannot change frame size; restart it, with the size on Auto it opens as PAL)
+2026-12-09 02:10:49.940 [2060] video stopped: frames=174 dropped=0 partial=2 desyncs=1 overflows=3423 iso_err=0 urb_err=0
+2026-12-09 02:10:49.940 [2060] video pin: delivered=174 gaps=2 refused=0 no_buffer=0
+2026-12-09 02:10:49.941 [2060] GV-USB2 closed
+2026-12-09 02:10:50.690 [24324] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 47 ms, setup 453 ms)
+2026-12-09 02:10:50.749 [24324] detect (Composite): PAL source
+2026-12-09 02:10:50.749 [24324] SetFormat: PAL UYVY
+2026-12-09 02:10:51.207 [24324] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 02:10:51.408 [24324] video started (PAL, Composite) in 188 ms: signal locked

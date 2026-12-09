@@ -750,3 +750,398 @@ Prompt: "NTSC soruce deployed run though testing quickly".
   stream or stale 0x60/0x82) but delivers good frames. Explains both 2026-12-03 input
   quirks. Documented in LINUX-DRIVER.md §13 with a proposed fix; not applied.
 - Left: input 0 Composite, YUYV, status ok. Docs/notes edited, not committed.
+
+## Session — 2026-12-08 — Windows port (WinUSB + DirectShow), testing in VrecordQt6
+Host: Windows 10 Pro 19045 (harrypm's main PC), Claude Code in VS Code.
+Prompt (verbatim): "clone my GV-USB2 repo locally and lets make a windows driver testing
+in Vrecord QT6".
+
+Starting state (hard data):
+- `gh repo clone harrypm/GV-USB2-Universal` -> C:\Users\user\GV-USB2-Universal, master
+  6d7a43b (= origin). Branch `windows-port` created for this work.
+- `Get-PnpDevice` (VID_04BB): the GV-USB2 is plugged in. Composite parent
+  `USB\VID_04BB&PID_0532\000000000000001` = usbccgp (Microsoft usb.inf);
+  MI_00 / MI_01 / MI_02 have NO driver (official I-O DATA driver not installed).
+- Shell is not elevated. Zadig 2.9 present (Downloads, C:\Program Files\misrc).
+- Toolchains: MSYS2 UCRT64 gcc 16.2.0, libusb 1.0.30 (static .a available), cmake,
+  ninja, make; mingw headers dshow/strmif/dvdmedia/dxva2api/ksmedia; VS 2022 + SDK/WDK.
+- vrecord (C:\Users\user\vrecord, main d918af0 + uncommitted 2026-12-08 work):
+  UVC mode (DEVICE_INPUT_CHOICE 3) on Windows = ffmpeg `-f dshow -i video=X:audio=Y`;
+  modes from `-list_options` (`pixel_format=.. min s=WxH fps=..`); the script sets
+  colour/field/DAR itself from the chosen size (setparams), no -fps_mode (device
+  timestamps pass through to MKV).
+- ffmpeg 9.0.1 source (C:\Users\user\vrecord-build\ffmpeg-9.0.1\libavdevice\dshow*.c)
+  read for the filter contract: pins need IKsPropertySet PIN_CATEGORY_CAPTURE and
+  IAMStreamConfig; VIDEOINFOHEADER2 preferred; colour info read from VIH2
+  dwControlFlags (AMCONTROL_COLORINFO_PRESENT), interlace flags NOT read; with no
+  options it uses IAMStreamConfig::GetFormat as the default; video/audio timestamps =
+  IMediaSample time (0 = "missing", falls back to graph time) + graph start time.
+- libgvusb2 vs the stable kernel driver: PAL V-window fix present (tw9910_set_std);
+  missing: whole-frames-only rule (371a8d6), audio capture.
+
+Design decisions (this session):
+- Windows path = libgvusb2 over libusb/WinUSB (as PLAN.md Phase 3) but with a native
+  DirectShow source filter DLL instead of softcam: softcam is RGB24-only, video-only and
+  needs a running host app; vrecord needs untouched UYVY 4:2:2 + PCM audio. The DLL opens
+  the stick in-process when the graph runs.
+- Devices: "GV-USB2 Composite", "GV-USB2 S-Video" (one video CLSID, two category
+  instances, input from the instance's property bag) and "GV-USB2 Audio".
+- Timestamps: video = first-frame arrival anchor + frame sequence x frame period (CFR,
+  gaps only where frames were really lost); audio = sample count from its own anchor,
+  lost iso packets filled with silence.
+- Manual step for harrypm: Zadig -> WinUSB on Interface 0 and Interface 2 (admin).
+
+Work done (branch windows-port, uncommitted):
+- libgvusb2: GVUSB2_ERR_NO_DRIVER + Windows error texts; explicit enumerate+open (probe
+  on this PC with no driver: device found, hi-speed, interfaces 6/1/2 altsettings,
+  `libusb_open` -> LIBUSB_ERROR_NOT_FOUND = "no WinUSB"); whole-frames-only rule ported
+  from the native driver (+ stats.partial); frame sequence numbers
+  (gvusb2_start_streaming_ex, gvusb2_frame.seq); audio capture (audio.c: interface 2,
+  ADC init, 8x8 iso transfers, 1 s ring, silence for lost packets, delivery thread,
+  gvusb2_audio_start/stop); one refcounted libusb event thread shared by video + audio
+  (stop = cancel + drain wait, not thread join); decoder powered up before the lock wait
+  and before standard detection (fixes the frozen-STATUS1 restart, Linux finding
+  2026-12-04, in the userspace lib only); time-based waits; gvusb2_sleep_us (Windows
+  skips sub-ms sleeps: Sleep(1) = up to 15.6 ms).
+- tests/test-assembler.c: starts now need a frame-end marker; new test_partial_dropped
+  and test_resync_safety_net. All pass (UCRT64).
+- gvusb2-capture: Windows (binary stdout, no SIGPIPE), `-a FILE.wav`, `--audio-only`.
+- CMakeLists.txt (new): libgvusb2, gvusb2-capture, test-assembler, Windows
+  gvusb2-dshow.dll; static libusb/winpthread/libgcc/libstdc++ (objdump: only Windows
+  system DLLs + UCRT api-sets).
+- src/windows/dshow/: DirectShow source filters without the base classes (filter.cpp,
+  formats.cpp, session.cpp, common.cpp, dllmain.cpp, .def). Registration per user
+  (HKCU) or machine (HKLM), FilterData via quartz IAMFilterData.
+- scripts/windows/install-windows.ps1 (install / -Check / -Uninstall / -Machine),
+  docs/INSTALL-WINDOWS.md.
+
+Bugs found and fixed on the way:
+- regsvr32 crashed (0xC0000005) in DllInstall, Release build only. gdb: a direct
+  `call 0x300000000`. Cause: the locally declared IAMFilterData interface sat in an
+  anonymous namespace, so GCC -O3 devirtualised CreateFilterData to
+  __cxa_pure_virtual (weak, unresolved). Fixed by giving the type external linkage.
+
+Verified (hard data, no WinUSB yet):
+- Build: 0 warnings; ctest/test-assembler all passed.
+- `gvusb2-capture` -> "the GV-USB2 has no WinUSB driver — install WinUSB with Zadig ...".
+- install-windows.ps1 -> installed to %LOCALAPPDATA%\Programs\GV-USB2-Universal,
+  registered for the user, FilterData written; reports MI_00 / MI_02 "NO DRIVER".
+- vrecord's ffmpeg-ma (9.0.1) `-list_devices`: "GV-USB2 Composite" (video),
+  "GV-USB2 S-Video" (video), "GV-USB2 Audio" (audio) -> per-user registration is
+  enumerated by the system device enumerator.
+- `-list_options`: 8 video caps, e.g. `pixel_format=uyvy422 min s=720x576 fps=25 ...
+  (tv, bt470bg/bt470bg/bt709, left)`, NTSC 29.97..29.9701; audio `ch=2, bits=16,
+  rate=48000`.
+- ffmpeg 9 `-list_options` also opens the device (to list crossbar options): it calls
+  GetFormat (our standard detection) and connects. Harmless; costs the detection time.
+- Capture attempt without WinUSB: SetFormat PAL UYVY, both pins connected, Run fails;
+  log: "open: the GV-USB2 has no WinUSB driver ..."; ffmpeg: "Could not run graph".
+- Device Manager: MI_00 / MI_01 / MI_02 "I-O DATA GV-USB2", problem code 28.
+
+Follow-up (harrypm sent a VrecordQt6 screenshot: UVC input preview "Error opening input
+files: I/O error"):
+- Filter log: every attempt still "no WinUSB driver". harrypm had run Zadig: MI_00 =
+  WinUSB (libwdi oem111.inf, 21:23:21) but **problem code 10, status 0xC000000D
+  (STATUS_INVALID_PARAMETER)** — Kernel-PnP event 411 "had a problem starting".
+- Descriptor dump (scratch descdump.exe, libusb, no open): interface 0 alt 0 has ep 0x81
+  INTERRUPT with wMaxPacketSize 0 (+ ep 0x82 isoc 0); alts 1-5 have 0x81 interrupt 2 B
+  and 0x82 isoc 768 / 1020 / 1024 / 2x1024 / 3x1024. Interface 2 alt 0: 0x84 isoc 0;
+  alt 1: 0x84 isoc 256, bInterval 4. A zero-size INTERRUPT endpoint is invalid (only
+  isoc may be 0 in a default setting); WinUSB opens the default setting's pipes at start
+  and refuses -> WinUSB cannot drive Interface 0 of this stick. Linux tolerates it.
+- MI_02 got WinUSB a moment later and STARTED (no problem code).
+- Audio over WinUSB proven with scratch audioprobe.exe (claim 2, alt 1, ADC init, 8x8
+  iso): 5.007 s wall -> 965180 B = 5.027 s of 48k stereo s16, 0 errors, 0 empty;
+  astats: RMS -8.2 dB, peak -4.9 dB, zero crossings 0.041642 x 48000 / 2 = 999 Hz ->
+  a clean 1 kHz tone on both channels (source connected).
+- Packet sizes: 4845 x 192, 94 x 190, 77 x 194, 13 x 128, 2 x 126, 1 x 226: the audio
+  is a BYTE stream (samples straddle packets). Fixed audio.c: never trim a packet (it
+  dropped len % 4); overruns drop whole frames only (adropped). Rebuilt, tests pass,
+  reinstalled.
+- install-windows.ps1 -Check now shows the driver, its problem code, and accepts libusbK.
+- libusbK and libusb0 drivers are already on this PC (System32\drivers, libusbK.dll).
+  Next: Zadig Interface 0 -> libusbK (fallback libusb-win32 if code 10 again).
+
+### Follow-up — "nothing there is a signal being fed so do some automated testing"
+- harrypm had bound libusbK to MI_00 (21:50:26, started, problem 0). Every open since
+  failed "access denied". libusb debug: `winusbx_open ... (interface 2): [5] Access is
+  denied`. A raw CreateFile loop on MI_02's path: 100/100 OK; handle scan (whoholds.exe):
+  no user process held it. Cause, from libusb 1.0.30 source (and master): composite_open
+  calls winusbx_open once per sub-API (libusbK, WinUSB) and each call opens ALL
+  WinUSB-like interfaces -> MI_02 (WinUSB, exclusive) opened twice. Fixed with
+  packaging/windows/libusb-1.0.30-composite-subapi.patch (open/close only own sub-API),
+  scripts/windows/build-libusb.sh (download, sha256 fea36f34..., patch, static build in
+  UCRT64), CMake picks build/libusb up / warns on stock libusb.
+- First raw capture (gvusb2-capture -t 10 -a): PAL detected, 232 frames, 0 errors; WAV
+  valid (MediaInfo v26.10 + ffprobe: 10.290 s 48k/16/2). Picture black: vrecord's
+  test-signal playout (the ffmpeg feeding the Intensity) had stopped.
+- Reference from the Intensity Pro 4K analog out driven by me (bounded runs, 40-150 s):
+  `smptebars` 720x576 setfield=tff -c:v v210 (vrecord's PAL playout form; bff and
+  wrapped_avframe were refused) + aevalsrc 1 kHz -12 dBFS.
+- Bars: picture complete and correct; chroma within 3 of ref; luma x1.25 and 100 % white
+  clipped at 254 with contrast 0x80 -> 0x64 = unity (grey 176.8, white 231.6, black
+  15.5). Default changed in tw9910.c (Linux driver still 0x80 - noted).
+- URB error burst at stream start (141..18988 ERROR_INVALID_PARAMETER in the first
+  0.5-1.3 s, desync 1). Not start-frame collisions (staggered submit did not help; libusb
+  already sets ISO_ALWAYS_START_ASAP = 0x21, confirmed against libusbK's header). Cause:
+  starting on an endpoint left at altsetting 5. Fix: alt 0 -> alt 5 at each stream start,
+  alt 0 at stop. After: 0 errors / 0 desyncs on clean starts; after taskkill of a
+  capture: 0 errors (one desync). Staggered submit reverted.
+- ffmpeg dshow (vrecord flags), explicit PAL UYVY 20 s FFV1+PCM: 499 frames, all 40.0 ms,
+  MediaInfo Constant 25.000, audio 20.000 s, 0 errors; Auto: detected PAL, same.
+- Field order / sync (testsrc2 50p -> tinterlace TFF, flash + beep every 2 s): idet TFF
+  524/524; audio +14.1 ms after video, drift ~22 ppm. NTSC (720x486 bff 59.94 out):
+  auto-detected NTSC 720x480 29.97, idet TFF 629/629, 0 errors (sync pattern not
+  frame-aligned in NTSC: offsets sawtooth, not a capture fault).
+- VrecordQt6 (installed Vrecord.exe, now the Qt6 app) `--cli --scratch`: uvc-devices
+  lists GV-USB2 Composite / S-Video / Audio and the 8 modes; `preview 5` 66 frames;
+  `record 20` PASS; file: FFV1 v3.4 720x576 4:2:2, 500 frames = 20.000 s constant 25,
+  interlaced TFF, BT.601 PAL / BT.470BG / BT.709 limited, PCM s24le 20.000 s, grey 176.6,
+  tone -20.3 dB. DAR 16:9 came from harrypm's config (ASPECT choice), not the driver.
+- Edges: rows 574-575 Y 16.0 (PAL ceiling, as Linux); right columns 718-719 U=255 V=0
+  (BT.656 EAV start?) - bridge H window a few bytes late; documented, not fixed.
+- Docs: INSTALL-WINDOWS (libusbK on Interface 0, build-libusb, vrecord CLI example),
+  WINDOWS-DRIVER.md (new, measurements), README, DEV-NOTES, PLAN Phase 3 note.
+- Installed build: %LOCALAPPDATA%\Programs\GV-USB2-Universal (per-user registration).
+  Nothing committed.
+
+### Follow-up — "auto switch is not working but we have picture!" (+ "note drift info and
+### technical info in docs")
+- harrypm's screenshots (VrecordQt6 window, UVC): PAL EBU bars from the Intensity test
+  signal -> clean input preview "UVC GV-USB2 Composite (DirectShow) 24.95 fps" = FIRST
+  BY-HAND CONFIRMATION. Then test signal switched to NTSC SMPTE bars (720x486i 29.97):
+  preview torn / repeated bands at 23.19 fps — the filter kept the PAL format. Input
+  meter "no audio": his UVC audio device is not set.
+- ffmpeg 9.0.1 dshow_check_event_queue: EC_COMPLETE / EC_DEVICE_LOST / EC_ERRORABORT ->
+  eof -> AVERROR(EIO); the media event handle wakes its wait.
+- vrecord: followInputMode() relaunches the DeckLink preview on a detected mode change
+  unless the standard is enforced; returns at once for UVC. FrameFeed::ended only shows
+  "stopped: ...".
+- gvusb2-dshow: per-pin monitor thread (500 ms): health (disconnected / all transfers
+  dead) -> EC_ERRORABORT; video: locked source of the other line rate on 2 polls ->
+  log, LastStandard, EC_ERRORABORT. Graph pointer under its own mutex (Stop() holds the
+  filter lock while joining the monitor). Built; installed 22:37 (the in-use DLL moved
+  aside: install-windows.ps1 now renames a loaded file to *.old). NOT hardware-tested:
+  harrypm's preview (ffmpeg 50776, old DLL) and test-signal playout hold the stick and
+  the Intensity output.
+- vrecord change NOT applied: another session is editing vrecord now (BackendController,
+  MainWindow, DeckLinkDiscovery... — DeckLink analog connector Auto; MainWindow.cpp saved
+  22:34). Prepared dev-notes/vrecord-uvc-preview-follow.patch on a copy of the current
+  BackendController.cpp: restart a UVC preview that ended by itself after streaming when
+  UVC size + rate are Auto (1 s delay, max 3 in 30 s), else explain. `git apply --check`
+  clean; not compiled.
+- Docs: WINDOWS-DRIVER.md §7 (new) A/V timing, offset and drift (timestamp model, why,
+  per-event table, drift table 10 min .. 4 h, EBU 40 ms lead reached ~41 min, asetrate
+  post-fix, planned audio clock recovery), §8 standard change + unplug, §9 measurements;
+  INSTALL-WINDOWS (A/V sync on long tapes, Standard changes); protocol notes (interrupt
+  ep, contrast gain, right edge, audio byte stream, ADC clock ppm, level).
+
+### Follow-up — "install the driver" (23:30)
+- State found: driver installed + registered (22:37 build), MI_00 libusbK / MI_02 WinUSB
+  ok; vrecord had been reinstalled at 23:28 (Vrecord.exe 22:49 build, other session) and
+  was running; ffmpeg-ma lists GV-USB2 Composite / S-Video / Audio.
+- Rebuilt, ctest pass, reinstalled; the *.old copy removed; installed DLL = build (cmp).
+- Post-install check (ffmpeg dshow 4 s, video+audio): ENDED EARLY — "audio: all USB
+  transfers failed - ending the stream" 0.5 s after audio start. Cause: the new monitor
+  polled gvusb2_check_stream() during the video start (streaming=1, lock wait, no
+  transfers yet) -> GVUSB2_ERR_USB. Fix: video_running / audio_running flags (set after
+  submit, cleared at stop); dead only when running with 0 live; audio covered too.
+  Rebuilt, reinstalled (cmp equal), 3 x 6 s captures: 151 frames, ~607 audio chunks,
+  0 errors, no false end.
+- Still untested: the PAL<->NTSC switch ending the stream (needs the Intensity output;
+  vrecord was running). vrecord patch still not applied.
+
+### Follow-up — "fix audio not showing up, also this should auto select in vrecord when
+### video is selected, and reload the driver" / "audio was not missing" / "just not auto
+### selected" (23:55 – 00:01)
+- ~/.vrecord.conf: UVC_AUDIO_DEVICE "GV-USB2 Audio", size Auto, format uyvy422, scan
+  "Interlaced (bottom field first)" (should be top field first - told harrypm).
+- Filter log: GUI previews at 22:42 and 23:52 did `SetFormat: PAL` with NO detection
+  first while the source was NTSC -> monitor ended them after 1 s. Cause (driver bug):
+  vrecord passes `-pixel_format uyvy422` (size Auto) -> ffmpeg skips GetFormat and takes
+  the first matching cap = always PAL. Fix: GetStreamCaps orders each PAL/NTSC pair
+  with the detected standard first (videoModeAt(i, first)); detection fallback cached per
+  filter. Built, ctest pass, installed ("reload the driver"; harrypm's running preview
+  ffmpeg kept the old DLL, moved aside). Not hardware-tested yet (his preview + test
+  signal hold the stick and the Intensity).
+- vrecord had a new commit 13de4e3 (other session; tree clean at 23:58). Applied in
+  C:\Users\user\vrecord (uncommitted): Uvc::pairedAudioDevice (UvcCapture.h), UVC video
+  combo selects its paired audio (MainWindow), self-test cases, and
+  dev-notes/vrecord-uvc-preview-follow.patch (BackendController). Line endings CRLF kept.
+  Scratch build (cmake/ninja, DeckLink include from vrecord-build) OK; warnings are
+  pre-existing. CLI (--scratch): None -> S-Video => GV-USB2 Audio; Behringer -> OBS
+  Virtual Camera => Behringer kept; -> Composite => GV-USB2 Audio. (The CLI cannot set
+  "None" cleanly: pre-existing compare of "" vs the label.) Installed vrecord not updated.
+
+### Follow-up — "also controls are not exposed on the win driver yet inside vrecord"
+### (2026-12-09 00:05 – 00:30)
+- Driver: video filter now has IAMVideoProcAmp (brightness -128..127, contrast 0..255
+  def 100, hue -128..127, saturation 0..255 def 128, sharpness 0..15) and
+  IAMAnalogVideoDecoder (NTSC_M | PAL_B, lock / line count from the capturing process).
+  Cross-process: controls saved in HKCU\Software\GV-USB2-Universal\Controls, applied at
+  open and live by the capturing pin's 500 ms monitor; status published to ...\Status
+  (REG_BINARY, fresh 3 s). The panel process never opens the stick. Built, installed.
+- vrecord (C:\Users\user\vrecord, uncommitted): UvcControls Windows backend (binds the
+  DirectShow filter by friendly name per operation; controls from GetRange, values via
+  Get/Set, signal line from get_HorizontalLocked / get_TVFormat, standard combo via
+  put_TVFormat, detected/current lines for "Follow the input signal", fieldOrder from
+  VIH2 interlace flags, CLI uvc-controls / uvc-reset); qt6/CMakeLists links strmiids.
+- Tests (no source on the input; registry backed up to scratchpad\regbackup and restored
+  after): CLI listing shows 5 controls with the driver ranges; contrast=120
+  saturation=140 saved in both stores, driver log "opened and set up (... contrast 120
+  ... saturation 140 ...)"; brightness 60 → no-signal black Y 15.0 → 75.0;
+  brightness -10 set from the CLI mid-capture → driver "control Brightness = -10"
+  0.26 s later, Y 74.7 → 4.7 (one mixed frame); signal line during capture "No signal /
+  not locked - NTSC-M"; uvc-reset → 100/128/0/0/0 and vrecord's saved values removed.
+- Left OBS alone: it had DeckLinkAPI loaded and obs-ffmpeg-mux running.
+
+### Follow-up — "composite and S-Video are 2 modes not 2 devices" / "Presentation wise"
+- Changed to one video device "GV-USB2" + "GV-USB2 Audio" (as on Linux: V4L2 inputs).
+  Input = HKCU\Software\GV-USB2-Universal value Input (0/1), set through IAMCrossbar on
+  the capture filter (inputs Composite / S-Video → output video decoder), used at every
+  open, switched live by the capturing monitor. libgvusb2 gvusb2_set_input() now allowed
+  while streaming (kernel vidioc_s_input does the same: INFORM mux bits only).
+  Registration deletes the old S-Video instance and renames the Composite one (same
+  instance key); installer -Check prints the friendly names, the chosen input, and warns
+  if the old S-Video device is still registered.
+- vrecord: Input combo on Windows from the crossbar (connector names as V4L2 drivers name
+  inputs), Route on choose, saved per device, applySaved restores it, refreshStatus
+  follows changes from other apps. pairedAudioDevice: "<name> Audio" also when no input
+  word was stripped ("GV-USB2" → "GV-USB2 Audio"; standalone test of 7 names OK).
+- Tests: ffmpeg -list_devices shows "GV-USB2" (video) and "GV-USB2 Audio" only. vrecord
+  CLI (scratch build needs VRECORD_PACKAGE_ROOT=%LOCALAPPDATA%\Programs\vrecord for
+  ffmpeg, and `uvc-devices` before `set UVC_VIDEO_DEVICE=GV-USB2`): Behringer audio →
+  choosing GV-USB2 picked GV-USB2 Audio; input=Composite (Composite | S-Video);
+  input=S-Video saved Input=1, log "input set to S-Video". Live: capture opened on
+  S-Video, CLI chose Composite at 8 s → "input switched to Composite while capturing"
+  0.22 s later, 302 frames, 0 gaps, frame times 33.3/33.4 ms throughout; assembler
+  desyncs=1 overflows=2 at the switch. No source connected, so the picture from either
+  input is untested. Registry restored afterwards.
+- harrypm's vrecord config remembers "GV-USB2 Composite": choose "GV-USB2" once.
+
+### Follow-up — "reload the driver and open vrecord" (01:50 – 01:54)
+- Found harrypm's open Vrecord = portable 1.1.0 (vrecord/Release/artifacts, built 12-08 23:42,
+  before the one-device change): its preview kept failing on "video=GV-USB2 Composite"
+  (I/O error, the name no longer exists); it is also playing the NTSC test signal out of
+  the Intensity into the stick. Left it running (it is the source).
+- Reload: installed DLL already = latest build (hash 1B89619D…, no source change since
+  00:21); re-ran `install-windows.ps1 -Build scratchpad\build-win` -> registered GV-USB2 +
+  GV-USB2 Audio, input Composite, libusbK/WinUSB ok.
+- First REAL-SOURCE run of the one-device driver: ffmpeg dshow "GV-USB2" 3 s -> detect NTSC,
+  "signal locked", 92 frames, dropped 0, gaps 0, desyncs 0, overflows 0; YAVG 103.8 steady.
+- ~/.vrecord.conf: UVC_VIDEO_DEVICE(_NAME) "GV-USB2 Composite" -> "GV-USB2" (backup
+  scratchpad\hwtest\vrecord.conf.before-gvusb2-rename).
+- Opened the dev vrecord via scratchpad\launch-vrecord-dev.cmd (UCRT64 PATH +
+  VRECORD_PACKAGE_ROOT=installed package). Preview: "video=GV-USB2:audio=GV-USB2 Audio",
+  NTSC locked, first frame at 01:53:07. One restart at start-up: the first preview was
+  stopped 60 ms after the video started (0 frames) and restarted 0.1 s later (cause not
+  traced yet; the predicted one-time restart).
+- Waiting on harrypm: GUI check of the Input box / controls / signal line on a real source.
+
+### Follow-up — "this is good, the switching speed from NTSC/PAL either driver side or
+### vrecord side needs some work however" (01:55 – 02:25)
+- Restore point first (harrypm: "this is good"): C:\Users\user\GV-USB2-restore-points\
+  windows-one-device-confirmed-2026-12-09(.zip) + note in AI Notebook.
+- Logs of harrypm's switching (dev vrecord test signal): PAL->NTSC ≈ 8.3 s. Causes:
+  (1) libgvusb2 stream start always slept 700 ms (settle); (2) driver monitor 500 ms x 2;
+  (3) vrecord's follow pinned -video_size, so the driver-triggered restart reopened in
+  the old standard; (4) a killed capture's status said "streaming" for 3 s, so
+  put_TVFormat refused and the panel compared against the killed capture's standard
+  (restarted a preview that was opening correctly); (5) vrecord relaunched the preview on
+  every PAL<->NTSC raster change (pane reshape), and at every start-up (raster not kept).
+- Driver: settle from decoder_cfg_ms (setup / set_standard / set_input / power-up);
+  monitor 200 ms x 3; readStatus drops "streaming" of a dead pid; get_TVFormat idle =
+  LastStandard; open/setup/start times in the log.
+- vrecord: restart-on-end 150 ms (count resets after a 3 s+ stream); Windows + Auto: no
+  size pin, ignore while the preview is starting, fallback restart after 1.5 s only if
+  the device kept capturing the old standard; SD->SD raster: no relaunch; learned raster
+  in QSettings uvc-raster/<device>.
+- Measured (dev-notes/switch-timing): open-to-frame 2.20-2.31 -> 1.55-1.60 s; stream
+  start ~930 -> 140-280 ms; switch (ffmpeg loop) 3.36-3.68 -> 2.50-2.69 s; through the
+  vrecord preview 3.32-3.58 s (7 switches, no wrong restarts, 0 relaunches once the
+  raster is kept). First frames' chroma/levels equal to steady in all 8 new captures
+  (A/B: old driver had one off first NTSC frame - pre-existing). vrecord self-test 35/0.
+- ~/.vrecord.conf: UVC_SIZE/FPS back to Auto (the old follow had pinned 720x480/29.97;
+  backup scratchpad\hwtest\vrecord.conf.before-auto-restore).
+- Remaining per switch: setup ≈ 450 ms (≥ 5 control transfers per TW9910 write), ffmpeg
+  graph build (video + audio) ~1 s, ffmpeg stop after EC_ERRORABORT ~0.3 s.
+
+### Follow-up — "im just getting io error" (07:40 – 08:00)
+- Not the driver. Feed logs + driver log: the dev VrecordQt6 (scratch build, PID 22740,
+  opened 02:20) kept its preview on the GV-USB2 all along (ffmpeg 28872, 5 h 16 min, then
+  it followed harrypm's NTSC->PAL 07:37:50 and PAL->NTSC 07:38:54, ≈ 2.5 s from detection
+  to first frame each). harrypm was in the portable Vrecord 1.1.0 window
+  (vrecord\Release\artifacts\vrecord-qt6_windows_1.1.0, built 08/12 23:42 - before the
+  switch-speed changes): every open there got "access denied" in the driver, and ffmpeg
+  showed only "Error opening input files: I/O error". Its 07:37 attempts were a second
+  cause behind the same text: the old name "GV-USB2 Composite" (not found).
+- Closed the dev window (taskkill, graceful; its ffmpeg went with it). harrypm's window
+  had the stick from 07:44:09 (PAL->NTSC there, old vrecord code: 7.4 s).
+- MY FAULT, 07:47:49: a CLI busy-test preview took the stick for 5 s right after
+  harrypm's stream ended for a PAL->NTSC change; their restart at 07:47:49.7 got
+  "I/O error"; their retry at 07:47:57 worked. Rule: no hardware runs while harrypm
+  uses the device.
+- vrecord fix (uncommitted): FrameFeed takes the reason line above ffmpeg's "Error
+  opening input" wrap-up ("Could not run graph (... already in use ...)", "Could not find
+  video device with name [..]"); Uvc::deviceHolder (Platform.cpp, Windows: driver's
+  Status\Signal pid + parent, PID-reuse check) names the holder in the UVC preview
+  message; sessionFailure gets both reasons (+ Windows "[x @ 000001..]" context strip);
+  CLI preview prints the last status when 0 frames. Tests: feed log showed the real
+  reason line (busy run 07:47:04); deviceHolder probe on live status -> "ffmpeg-ma.exe
+  (PID 46484), started by Vrecord.exe (PID 20136)"; self-test 28 pass / 8 fail = the 8
+  that need ffmpeg or the card (run without a package root on purpose: harrypm was
+  using both); driver log untouched by the tests.
+- Docs: INSTALL-WINDOWS.md troubleshooting rows (one program at a time; old name).
+- 07:57 harrypm: dev launcher -> "no Qt platform plugin could be initialized". Cause: the
+  current folder is searched for DLLs before PATH; run from the portable Vrecord folder
+  (own Qt6Core.dll, plugins next to its own exe) the dev exe loaded that Qt6Core and found
+  no platforms\ next to itself. Launcher now does `cd /d` to the build folder first (old
+  copy launch-vrecord-dev.cmd.bak). Verified by launching with the portable folder as the
+  working directory: Qt6Core/Qt6Gui/qwindows from C:\msys64\ucrt64, window up, preview
+  capturing (07:57:56, NTSC locked).
+
+### Follow-up — "GV-USB2 control and auto switching preview to PAL/NTSC in Vrecord without
+### hard stopping, add controls under preview" (08:00 – 08:30)
+- harrypm's 07:58 test in the dev window: PAL change -> stream ended -> restart (first
+  frame 640x480, old pane shape) -> stopped after 1 frame -> second restart: ~7 s.
+- Design: DirectShow dynamic format change instead of ending the stream.
+  Driver (filter.cpp/.h): CapturePin::switchStandardLive - new type, buffers sized for
+  PAL (decideAllocator), peer QueryAccept; S_OK -> stopVideo, mt_/mode_ updated,
+  startVideo(new std), new type on the first sample (SetMediaType); else end as before.
+  ffmpeg-ma: vrecord patch Release/vendor/ffmpeg-ma/0102-dshow-allow-format-change.patch
+  (dshow option allow_format_change: QueryAccept S_OK for same-subtype video, sample
+  type -> PARAM_CHANGE side data on the next packet; rawvideo has CAP_PARAM_CHANGE,
+  fftools reconfigures the filter graph). Built only libavdevice in
+  C:\Users\user\vrecord-build\ffmpeg-9.0.1 (originals in scratchpad\pre-live-switch);
+  dev package copy scratchpad\vrecord-pkg-dev (installed Vrecord untouched).
+  vrecord: Uvc::Settings::followFormat -> -allow_format_change 1 (Windows, size+rate
+  Auto, Follow on, ffmpeg has the option: ffmpegHasDshowOption); FrameFeed
+  sourceFormatChanged ("video format change: WxH") -> raster kept, "streaming (..., now
+  720x576 - followed without a restart)" (keeps the picture); onUvcStandardChanged: no
+  restart while following (announced once per standard); Follow toggle relaunches the
+  preview; device controls under the input preview for Input Mode UVC (one widget moved
+  between a slot under the preview and the UVC tab: placeUvcControls); tabPage() helper
+  (tab pages sit in scroll areas: m_tabs->widget() never equalled the page - the UVC tab's
+  first-visit device listing never ran either); extra screenshot
+  vrecord-qt6-01-video-preview-uvc.png. Build scripts' patch lists mention 0102.
+- Tests (hardware, Intensity -> GV-USB2, harrypm not using it: dev window closed):
+  live-1 (ffmpeg-ma dev, one 38 s capture, 3 switches): driver switch 0.97-1.09 s, picture
+  gap 1.26-1.93 s, audio 37.9 s, gaps=0, exit 0. vr-live-1 (installed ffmpeg, no option):
+  fallback = end + restart as before. vr-live-2/3 (vrecord CLI preview, dev package): one
+  start, 3 switches followed, 0 restarts, one activity line per change. Self-test 28/8
+  (8 = ffmpeg/card checks, run without package root). Screenshots: controls under the
+  preview with UVC, UVC tab unchanged.
+- Launcher now uses the dev package root (old: launch-vrecord-dev.cmd.bak2).
+- Open: field order shown as TFF for NTSC at the switch (from the driver; idet corrects it
+  later) - pre-existing; OBS/VLC with the live switch untested.
+
+### Follow-up — "commit and push changes" (08:30)
+- vrecord (main, as the fork is worked on): 62c53de "Qt6/Windows: GV-USB2 device controls
+  under the preview, PAL/NTSC followed without a restart" pushed to harrypm/vrecord
+  (13de4e3..62c53de). Not committed there: .vscode/, Release/ci/unix-package-tests.sh,
+  Release/shelves/ (not from this work).
+- GV-USB2-Universal, branch windows-port (first push of the branch): 0f3abc1 code
+  (Windows port + libgvusb2), then docs / dev-notes / this log; switch-timing result
+  logs added with `git add -f` (*.log is ignored). dev-notes/vrecord-uvc-preview-follow.patch
+  removed (superseded by vrecord 62c53de).
+- Not done: Linux build of the libgvusb2 changes; vrecord Linux/macOS compile (CI on push).

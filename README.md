@@ -13,6 +13,14 @@ raw capture CLI.
 > / `gvusb2-webcam` path and the diagnostic toolset remain available. Next
 > milestones: VBI (720x608/512), Windows and macOS ports. See
 > [docs/PLAN.md](docs/PLAN.md) and [dev-notes/DEV-NOTES.md](dev-notes/DEV-NOTES.md).
+>
+> **Windows (2026-12-08, branch `windows-port`): working on real hardware in automated
+> tests.** DirectShow capture devices "GV-USB2" (inputs Composite / S-Video, picture
+> controls) and "GV-USB2 Audio" (UYVY 4:2:2 untouched, PCM 48 kHz) over libusb with libusbK / WinUSB
+> bound by Zadig; PAL and NTSC, auto standard, constant-frame-rate timestamps, top
+> field first; recorded by ffmpeg and by VrecordQt6 (UVC mode); PAL preview confirmed
+> by hand in the VrecordQt6 window. [Install](docs/INSTALL-WINDOWS.md) ·
+> [how it works + measurements](docs/WINDOWS-DRIVER.md).
 
 ## The device
 

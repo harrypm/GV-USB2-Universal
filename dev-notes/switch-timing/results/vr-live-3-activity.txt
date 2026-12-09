@@ -1,0 +1,17 @@
+  | UVC devices (DirectShow): 7 video, 12 audio
+  | UVC GV-USB2: 8 modes listed
+  ok (1.4 s)
+  ok (0.0 s)
+  | input: starting (UVC GV-USB2 (DirectShow)) at 640x480
+  | input: streaming (UVC GV-USB2 (DirectShow))
+  | UVC input is now NTSC (525 lines) - the preview follows it without a restart, Interlaced (top field first)
+  | input: streaming (UVC GV-USB2 (DirectShow), now 720x480 - followed without a restart)
+  | UVC input is now PAL / SECAM (625 lines) - the preview follows it without a restart, Interlaced (top field first)
+  | input: streaming (UVC GV-USB2 (DirectShow), now 720x576 - followed without a restart)
+  | UVC input is now NTSC (525 lines) - the preview follows it without a restart, Interlaced (top field first)
+  | input: streaming (UVC GV-USB2 (DirectShow), now 720x480 - followed without a restart)
+  | input: stopped
+    ok   preview frames - 896 frames
+    ok   input signal - no loss reported
+  ok (42.2 s)
+PASS

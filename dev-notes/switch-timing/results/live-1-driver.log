@@ -1,0 +1,21 @@
+2026-12-09 08:12:29.206 [46276] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 31 ms, setup 453 ms)
+2026-12-09 08:12:29.264 [46276] detect (Composite): PAL source
+2026-12-09 08:12:29.264 [46276] SetFormat: PAL UYVY
+2026-12-09 08:12:29.691 [46276] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 08:12:30.201 [46276] audio pin connected: PCM 48000 Hz 16-bit stereo
+2026-12-09 08:12:30.223 [46276] audio started (48 kHz, 16-bit, stereo, 1920-byte chunks)
+2026-12-09 08:12:30.382 [46276] video started (PAL, Composite) in 140 ms: signal locked
+2026-12-09 08:12:36.085 [46276] video stopped: frames=120 dropped=0 partial=0 desyncs=0 overflows=5275 iso_err=0 urb_err=0
+2026-12-09 08:12:37.096 [46276] video started (NTSC, Composite) in 1000 ms: signal locked
+2026-12-09 08:12:37.096 [46276] video: the source changed to NTSC while capturing PAL - the capture switched to NTSC 720x480 and runs on (the receiver took the new format), 1094 ms
+2026-12-09 08:12:44.508 [46276] video stopped: frames=213 dropped=0 partial=0 desyncs=1 overflows=0 iso_err=0 urb_err=0
+2026-12-09 08:12:45.402 [46276] video started (PAL, Composite) in 891 ms: signal locked
+2026-12-09 08:12:45.402 [46276] video: the source changed to PAL while capturing NTSC - the capture switched to PAL 720x576 and runs on (the receiver took the new format), 969 ms
+2026-12-09 08:12:52.561 [46276] video stopped: frames=157 dropped=0 partial=1 desyncs=0 overflows=4793 iso_err=0 urb_err=0
+2026-12-09 08:12:53.538 [46276] video started (NTSC, Composite) in 969 ms: signal locked
+2026-12-09 08:12:53.538 [46276] video: the source changed to NTSC while capturing PAL - the capture switched to NTSC 720x480 and runs on (the receiver took the new format), 1062 ms
+2026-12-09 08:13:08.636 [46276] audio stopped: bytes=7345148 iso_err=0 overruns=0 odd=0
+2026-12-09 08:13:08.637 [46276] audio pin: delivered=3805 gaps=0 refused=0 no_buffer=0
+2026-12-09 08:13:08.730 [46276] video stopped: frames=451 dropped=0 partial=0 desyncs=0 overflows=0 iso_err=0 urb_err=0
+2026-12-09 08:13:08.730 [46276] video pin: delivered=935 gaps=1 refused=0 no_buffer=0
+2026-12-09 08:13:08.731 [46276] GV-USB2 closed

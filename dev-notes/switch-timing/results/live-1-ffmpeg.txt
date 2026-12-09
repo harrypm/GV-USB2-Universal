@@ -1,0 +1,136 @@
+[aist#0:1/pcm_s16le @ 000001a4be53d3c0] Guessed Channel Layout: stereo
+Input #0, dshow, from 'video=GV-USB2:audio=GV-USB2 Audio':
+  Duration: N/A, start: 145950.995000, bitrate: 1536 kb/s
+  Stream #0:0: Video: rawvideo (UYVY / 0x59565955), uyvy422(tv, bt470bg/bt470bg/bt709), 720x576, 25 fps, 25 tbr, 10000k tbn, start 145951.038000
+  Stream #0:1: Audio: pcm_s16le, 48000 Hz, stereo, s16, 1536 kb/s, start 145950.995000
+Stream mapping:
+  Stream #0:0 -> #0:0 (rawvideo (native) -> wrapped_avframe (native))
+  Stream #0:1 -> #1:0 (pcm_s16le (native) -> pcm_s16le (native))
+Output #1, wav, to 'C:/Users/user/AppData/Local/Temp/claude/s/763847598437/scratchpad/ab/live-1/audio.wav':
+  Metadata:
+    ISFT            : Lavf63.1.101
+  Stream #1:0: Audio: pcm_s16le ([1][0][0][0] / 0x0001), 48000 Hz, stereo, s16, 1536 kb/s
+    Metadata:
+      encoder         : Lavc63.1.101 pcm_s16le
+Output #0, null, to 'pipe:':
+  Metadata:
+    encoder         : Lavf63.1.101
+  Stream #0:0: Video: wrapped_avframe, bgra(pc, gbr/bt470bg/bt709, progressive), 720x540 [SAR 1:1 DAR 4:3], q=2-31, 200 kb/s, 25 fps, 25 tbn
+    Metadata:
+      encoder         : Lavc63.1.101 wrapped_avframe
+[in#0/dshow @ 000001a4be498ec0] video format change: 720x480
+[vf#0:0 @ 000001a4be53e3c0] Reconfiguring filter graph because video parameters changed to uyvy422(tv, bt470bg), 720x480, unspecified alpha
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 173 >= 173
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 178 >= 178
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 183 >= 183
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 188 >= 188
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 193 >= 193
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 198 >= 198
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 203 >= 203
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 208 >= 208
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 213 >= 213
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 218 >= 218
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 223 >= 223
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 228 >= 228
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 233 >= 233
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 238 >= 238
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 243 >= 243
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 249 >= 249
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 254 >= 254
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 259 >= 259
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 264 >= 264
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 269 >= 269
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 274 >= 274
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 279 >= 279
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 284 >= 284
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 289 >= 289
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 294 >= 294
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 299 >= 299
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 304 >= 304
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 309 >= 309
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 314 >= 314
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 319 >= 319
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 324 >= 324
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 329 >= 329
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 334 >= 334
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 339 >= 339
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 344 >= 344
+[in#0/dshow @ 000001a4be498ec0] video format change: 720x576
+[vf#0:0 @ 000001a4be53e3c0] Reconfiguring filter graph because video parameters changed to uyvy422(tv, bt470bg), 720x576, unspecified alpha
+[in#0/dshow @ 000001a4be498ec0] video format change: 720x480
+[vf#0:0 @ 000001a4be53e3c0] Reconfiguring filter graph because video parameters changed to uyvy422(tv, bt470bg), 720x480, unspecified alpha
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 584 >= 584
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 589 >= 589
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 594 >= 594
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 599 >= 599
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 604 >= 604
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 609 >= 609
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 614 >= 614
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 619 >= 619
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 624 >= 624
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 629 >= 629
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 634 >= 634
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 639 >= 639
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 644 >= 644
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 649 >= 649
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 654 >= 654
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 660 >= 660
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 665 >= 665
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 670 >= 670
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 675 >= 675
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 680 >= 680
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 685 >= 685
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 690 >= 690
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 695 >= 695
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 700 >= 700
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 705 >= 705
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 710 >= 710
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 715 >= 715
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 720 >= 720
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 725 >= 725
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 730 >= 730
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 735 >= 735
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 740 >= 740
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 745 >= 745
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 750 >= 750
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 755 >= 755
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 760 >= 760
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 765 >= 765
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 770 >= 770
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 775 >= 775
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 780 >= 780
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 785 >= 785
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 790 >= 790
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 795 >= 795
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 800 >= 800
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 805 >= 805
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 810 >= 810
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 815 >= 815
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 820 >= 820
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 826 >= 826
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 831 >= 831
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 836 >= 836
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 841 >= 841
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 846 >= 846
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 851 >= 851
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 856 >= 856
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 861 >= 861
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 866 >= 866
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 871 >= 871
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 876 >= 876
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 881 >= 881
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 886 >= 886
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 891 >= 891
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 896 >= 896
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 901 >= 901
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 906 >= 906
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 911 >= 911
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 916 >= 916
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 921 >= 921
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 926 >= 926
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 931 >= 931
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 936 >= 936
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 941 >= 941
+[null @ 000001a4c156f180] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 946 >= 946
+[out#0/null @ 000001a4c1675b00] video:386KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+[out#1/wav @ 000001a4c1673e40] video:0KiB audio:7106KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: 0.001072%

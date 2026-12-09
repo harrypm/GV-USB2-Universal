@@ -1,0 +1,31 @@
+2026-12-09 08:18:44.474 [51228] GV-USB2 opened and set up (NTSC, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 32 ms, setup 453 ms)
+2026-12-09 08:18:44.532 [51228] detect (Composite): PAL source
+2026-12-09 08:18:44.594 [51228] detect (Composite): PAL source
+2026-12-09 08:18:44.594 [51228] SetFormat: PAL UYVY
+2026-12-09 08:18:45.031 [51228] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 08:18:45.952 [27448] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 31 ms, setup 437 ms)
+2026-12-09 08:18:46.010 [27448] detect (Composite): PAL source
+2026-12-09 08:18:46.111 [27448] detect (Composite): PAL source
+2026-12-09 08:18:46.111 [27448] SetFormat: PAL UYVY
+2026-12-09 08:18:46.519 [27448] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 08:18:47.506 [10096] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 31 ms, setup 500 ms)
+2026-12-09 08:18:47.595 [10096] detect (Composite): PAL source
+2026-12-09 08:18:47.655 [10096] detect (Composite): PAL source
+2026-12-09 08:18:47.655 [10096] SetFormat: PAL UYVY
+2026-12-09 08:18:48.082 [10096] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 08:18:48.710 [11684] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 47 ms, setup 484 ms)
+2026-12-09 08:18:48.768 [11684] detect (Composite): PAL source
+2026-12-09 08:18:48.769 [11684] SetFormat: PAL UYVY
+2026-12-09 08:18:49.183 [11684] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 08:18:49.678 [11684] audio pin connected: PCM 48000 Hz 16-bit stereo
+2026-12-09 08:18:49.700 [11684] audio started (48 kHz, 16-bit, stereo, 1920-byte chunks)
+2026-12-09 08:18:49.860 [11684] video started (PAL, Composite) in 157 ms: signal locked
+2026-12-09 08:18:56.893 [11684] video stopped: frames=153 dropped=0 partial=2 desyncs=1 overflows=5106 iso_err=0 urb_err=0
+2026-12-09 08:18:57.855 [11684] video started (NTSC, Composite) in 937 ms: signal locked
+2026-12-09 08:18:57.855 [11684] video: the source changed to NTSC while capturing PAL - the capture switched to NTSC 720x480 and runs on (the receiver took the new format), 1047 ms
+2026-12-09 08:19:07.121 [11684] video stopped: frames=269 dropped=0 partial=1 desyncs=1 overflows=119 iso_err=0 urb_err=0
+2026-12-09 08:19:08.061 [11684] video started (PAL, Composite) in 938 ms: signal locked
+2026-12-09 08:19:08.061 [11684] video: the source changed to PAL while capturing NTSC - the capture switched to PAL 720x576 and runs on (the receiver took the new format), 1016 ms
+2026-12-09 08:19:17.215 [11684] video stopped: frames=211 dropped=0 partial=1 desyncs=0 overflows=3838 iso_err=0 urb_err=0
+2026-12-09 08:19:18.177 [11684] video started (NTSC, Composite) in 953 ms: signal locked
+2026-12-09 08:19:18.177 [11684] video: the source changed to NTSC while capturing PAL - the capture switched to NTSC 720x480 and runs on (the receiver took the new format), 1047 ms

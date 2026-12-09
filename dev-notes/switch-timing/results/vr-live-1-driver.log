@@ -1,0 +1,61 @@
+2026-12-09 08:13:53.539 [42012] GV-USB2 opened and set up (NTSC, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 47 ms, setup 437 ms)
+2026-12-09 08:13:53.598 [42012] detect (Composite): PAL source
+2026-12-09 08:13:53.656 [42012] detect (Composite): PAL source
+2026-12-09 08:13:53.657 [42012] SetFormat: PAL UYVY
+2026-12-09 08:13:54.108 [42012] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 08:13:55.031 [33424] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 31 ms, setup 453 ms)
+2026-12-09 08:13:55.089 [33424] detect (Composite): PAL source
+2026-12-09 08:13:55.149 [33424] detect (Composite): PAL source
+2026-12-09 08:13:55.149 [33424] SetFormat: PAL UYVY
+2026-12-09 08:13:55.624 [33424] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 08:13:56.574 [52736] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 31 ms, setup 500 ms)
+2026-12-09 08:13:56.631 [52736] detect (Composite): PAL source
+2026-12-09 08:13:56.690 [52736] detect (Composite): PAL source
+2026-12-09 08:13:56.690 [52736] SetFormat: PAL UYVY
+2026-12-09 08:13:57.091 [52736] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 08:13:57.675 [46848] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 32 ms, setup 453 ms)
+2026-12-09 08:13:57.733 [46848] detect (Composite): PAL source
+2026-12-09 08:13:57.733 [46848] SetFormat: PAL UYVY
+2026-12-09 08:13:58.183 [46848] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 08:13:58.655 [46848] audio pin connected: PCM 48000 Hz 16-bit stereo
+2026-12-09 08:13:58.677 [46848] audio started (48 kHz, 16-bit, stereo, 1920-byte chunks)
+2026-12-09 08:13:58.835 [46848] video started (PAL, Composite) in 140 ms: signal locked
+2026-12-09 08:14:05.606 [46848] video: the source changed to NTSC while capturing PAL - ending the stream (the receiver keeps its frame size; restart it, with the size on Auto it opens as NTSC)
+2026-12-09 08:14:05.810 [46848] audio stopped: bytes=1339796 iso_err=0 overruns=0 odd=0
+2026-12-09 08:14:05.811 [46848] audio pin: delivered=679 gaps=0 refused=0 no_buffer=0
+2026-12-09 08:14:05.938 [46848] video stopped: frames=152 dropped=0 partial=0 desyncs=0 overflows=5707 iso_err=0 urb_err=0
+2026-12-09 08:14:05.938 [46848] video pin: delivered=152 gaps=0 refused=0 no_buffer=0
+2026-12-09 08:14:05.939 [46848] GV-USB2 closed
+2026-12-09 08:14:06.635 [45644] GV-USB2 opened and set up (NTSC, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 46 ms, setup 438 ms)
+2026-12-09 08:14:06.786 [45644] detect (Composite): NTSC source
+2026-12-09 08:14:06.786 [45644] SetFormat: NTSC UYVY
+2026-12-09 08:14:07.246 [45644] video pin connected: NTSC 720x480 UYVY VIH2
+2026-12-09 08:14:07.707 [45644] audio pin connected: PCM 48000 Hz 16-bit stereo
+2026-12-09 08:14:07.729 [45644] audio started (48 kHz, 16-bit, stereo, 1920-byte chunks)
+2026-12-09 08:14:07.954 [45644] video started (NTSC, Composite) in 218 ms: signal locked
+2026-12-09 08:14:15.953 [45644] video: the source changed to PAL while capturing NTSC - ending the stream (the receiver keeps its frame size; restart it, with the size on Auto it opens as PAL)
+2026-12-09 08:14:16.158 [45644] audio stopped: bytes=1588716 iso_err=0 overruns=0 odd=0
+2026-12-09 08:14:16.158 [45644] audio pin: delivered=800 gaps=0 refused=0 no_buffer=0
+2026-12-09 08:14:16.239 [45644] video stopped: frames=218 dropped=0 partial=2 desyncs=1 overflows=5105 iso_err=0 urb_err=0
+2026-12-09 08:14:16.240 [45644] video pin: delivered=218 gaps=1 refused=0 no_buffer=0
+2026-12-09 08:14:16.240 [45644] GV-USB2 closed
+2026-12-09 08:14:16.980 [19700] GV-USB2 opened and set up (PAL, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 63 ms, setup 453 ms)
+2026-12-09 08:14:17.038 [19700] detect (Composite): PAL source
+2026-12-09 08:14:17.038 [19700] SetFormat: PAL UYVY
+2026-12-09 08:14:17.454 [19700] video pin connected: PAL 720x576 UYVY VIH2
+2026-12-09 08:14:17.925 [19700] audio pin connected: PCM 48000 Hz 16-bit stereo
+2026-12-09 08:14:17.948 [19700] audio started (48 kHz, 16-bit, stereo, 1920-byte chunks)
+2026-12-09 08:14:18.143 [19700] video started (PAL, Composite) in 188 ms: signal locked
+2026-12-09 08:14:26.151 [19700] video: the source changed to NTSC while capturing PAL - ending the stream (the receiver keeps its frame size; restart it, with the size on Auto it opens as NTSC)
+2026-12-09 08:14:26.353 [19700] audio stopped: bytes=1583984 iso_err=0 overruns=0 odd=0
+2026-12-09 08:14:26.354 [19700] audio pin: delivered=802 gaps=0 refused=0 no_buffer=0
+2026-12-09 08:14:26.434 [19700] video stopped: frames=182 dropped=0 partial=0 desyncs=0 overflows=5903 iso_err=0 urb_err=0
+2026-12-09 08:14:26.434 [19700] video pin: delivered=182 gaps=0 refused=0 no_buffer=0
+2026-12-09 08:14:26.435 [19700] GV-USB2 closed
+2026-12-09 08:14:27.134 [29108] GV-USB2 opened and set up (NTSC, Composite; brightness 0 contrast 100 hue 0 saturation 128 sharpness 0; open 31 ms, setup 453 ms)
+2026-12-09 08:14:27.192 [29108] detect (Composite): NTSC source
+2026-12-09 08:14:27.192 [29108] SetFormat: NTSC UYVY
+2026-12-09 08:14:27.656 [29108] video pin connected: NTSC 720x480 UYVY VIH2
+2026-12-09 08:14:28.114 [29108] audio pin connected: PCM 48000 Hz 16-bit stereo
+2026-12-09 08:14:28.136 [29108] audio started (48 kHz, 16-bit, stereo, 1920-byte chunks)
+2026-12-09 08:14:28.362 [29108] video started (NTSC, Composite) in 219 ms: signal locked

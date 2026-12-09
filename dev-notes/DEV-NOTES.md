@@ -5,6 +5,32 @@ register sysfs gated behind debug_regs=0. Earlier the same day: ALSA audio in th
 native driver, PAL bridge V-window fix.)
 Full session history: `logs/prompt-readme.md`.
 
+## Current state (Windows) — 2026-12-08, branch `windows-port`, uncommitted
+
+- Working on real hardware in automated tests (raw libgvusb2 capture, ffmpeg dshow, and
+  VrecordQt6 `--cli` UVC recording; PAL + NTSC from a DeckLink analog out). Details and
+  numbers: docs/WINDOWS-DRIVER.md; install: docs/INSTALL-WINDOWS.md. Not yet confirmed
+  by hand in the VrecordQt6 window.
+- Drivers: **libusbK on Interface 0** (WinUSB fails to start: alt 0 declares an interrupt
+  endpoint with wMaxPacketSize 0 → code 10, STATUS_INVALID_PARAMETER), WinUSB on
+  Interface 2 (libusbK there untested). Static libusb 1.0.30 **with our patch**
+  (packaging/windows): stock libusb opens the WinUSB interface twice when a composite
+  device mixes drivers → "access denied" with nothing else running.
+- **Findings that apply to Linux too:**
+  - TW9910 **contrast 0x80 is luma gain 1.28 and clips 100 % white** (PAL bars: grey
+    221.8 vs 180, white 254). 0x64 = unity (grey 176.8, white 231.6). libgvusb2 default
+    changed to 0x64; **the native driver still writes 0x80 (hw_init) and its V4L2
+    contrast control defaults to 128** — change and re-test on Linux.
+  - Right-edge columns 718–719 carry U=255 V=0 (looks like the start of a BT.656 EAV):
+    bridge H window (0x0110 = 4, end 0x05a4) probably a few bytes late. Not fixed.
+  - Audio is a byte stream (190/194-byte packets occur): never trim packets.
+  - Stream start on an endpoint left at the streaming altsetting failed for ~1 s on
+    Windows; libgvusb2 now does alt 0 → alt 5 per stream and alt 0 at stop (as the
+    native driver).
+- Open: by-hand VrecordQt6 test, long captures, S-Video, a VCR source, the right-edge
+  window, IAMVideoProcAmp / crossbar, 32-bit DLL, upstreaming the libusb patch,
+  committing (nothing committed yet).
+
 ## Current state (Linux)
 
 - **STABLE (2026-12-03, user-confirmed).** The native driver (`src/linux/gvusb2.c`)

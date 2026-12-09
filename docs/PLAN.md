@@ -177,6 +177,11 @@ Acceptance criteria:
 
 ### Phase 3 — Windows webcam
 
+> *(2026-12-08)* Done differently from the plan below: an own DirectShow source filter
+> DLL (UYVY 4:2:2 + PCM audio, in-process, no host app) instead of softcam (RGB24 only,
+> no audio); libusbK on Interface 0 (WinUSB cannot start there) and a patched static
+> libusb. See [WINDOWS-DRIVER.md](WINDOWS-DRIVER.md).
+
 - WinUSB binding for `04bb:0532`: development via Zadig (install WinUSB on the
   composite children); later a libwdi-based installer or self-signed INF; note the
   libusb wiki caveats (composite devices, Device Interface GUID registry entry).

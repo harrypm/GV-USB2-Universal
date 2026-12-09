@@ -24,7 +24,11 @@ real-hardware bring-up can confirm (Phase 1).
 - Real dmesg (NixOS PR): `gvusb2-vid 1-3:1.0: found video at altsetting 5 endpoint 1`
   — i.e. **video = interface 0, altsetting 5**, isochronous IN endpoint **0x82**.
   Note: altsetting 0 carries an `0x81` endpoint with wMaxPacketSize 0 (reported by
-  the kernel as invalid) — scan descriptors, don't assume.
+  the kernel as invalid) — scan descriptors, don't assume. *(2026-12-08)* It is an
+  **interrupt** endpoint (0x81 interrupt, 2 B in alts 1–5): a zero-size interrupt
+  endpoint is invalid USB, and **WinUSB refuses to start** on interface 0 because of it
+  (code 10, STATUS_INVALID_PARAMETER); libusbK accepts it. Full map in
+  [../WINDOWS-DRIVER.md](../WINDOWS-DRIVER.md) §2.
 - **Audio = interface 2, altsetting 1**, isochronous IN endpoint **0x84**
   (Rust RFC: "Matches only audio interface 2 (isochronous endpoint 4). Switches to
   altsetting 1").
@@ -97,6 +101,16 @@ From `gvusb2-v4l2.c` (+ in-tree tw9910 subdev driver for standard/stream ops):
 - Procamp:
   brightness `0x10` = `(val+0x80)&0xff`; contrast `0x11`; sharpness `0x12` =
   `(val&0x0f)|0x50`; saturation `0x13` and `0x14`; hue `0x15` = `(val+0x80)&0xff`.
+- *(2026-12-08, measured)* **Contrast 0x11 is luma gain × 100: `0x64` = unity.** The
+  2019 driver's `0x80` (gain 1.28) on PAL 75 % SMPTE bars from a DeckLink: grey 221.8
+  (ref 180), 100 % white clipped at 254 (ref 235). With `0x64`: grey 176.8, white 231.6,
+  black 15.5, every bar within 4 codes, chroma unchanged. Saturation `0x80` is unity
+  (U/V within 3 codes of reference). libgvusb2 now uses `0x64`; the native Linux driver
+  still writes `0x80`.
+- *(2026-12-08, measured)* **Right edge**: with the bridge H window below (start `0x0004`,
+  end `0x05a4`) columns 718–719 read U = 255, V = 0 on PAL bars — likely the start of
+  the BT.656 EAV (FF 00 00 XY) caught by a window that ends a few bytes late. Columns
+  0–3 are the analog picture edge (Y 31, 133, then full level). Not fixed yet.
 - Custom bridge crop controls (V4L2 driver): vertical start → bridge
   `0x0112=v, 0x0113=0, 0x0116=v+0xf0, 0x0117=0`; horizontal start → bridge
   `0x0110=v, 0x0111=0, 0x0114=v+0xa0, 0x0115=0x05`.
@@ -170,6 +184,15 @@ From `gvusb2-snd.c` + `gvusb2-core.c` + Rust RFC:
 - ADC init (`gvusb2_snd_reset_adc`): reg `0x0002` mask `0x30` val `0x30`,
   reg `0x0000` mask `0x30` val `0x10` (GPIO), `0x0500 = 0x00` (disable AC97),
   `0x050c = 0x01` (enable I2S).
+- *(2026-12-08, Windows, measured)* **A byte stream, not whole frames per packet**:
+  5032 packets in 5 s were mostly 192 B but also 190 / 194 / 128 / 126 / 226 B;
+  concatenated unchanged they give a clean 1 kHz tone. Never trim or realign a packet.
+- *(2026-12-08, measured)* **The ADC clock is the stick's own**, not locked to the video
+  decoder: against a DeckLink reference this unit sampled ≈ 22 ppm slow (≈ 47 998.9 Hz),
+  so audio timestamped by sample count drifts against video timestamped by frame count
+  (≈ 80 ms per hour). Details: [../WINDOWS-DRIVER.md](../WINDOWS-DRIVER.md) §7.
+- *(2026-12-08, measured)* Level: a −12 dBFS 1 kHz sine from a DeckLink analog out
+  reads −17.1 dBFS peak (≈ 5 dB lower through that analog chain).
 
 ## 8. Userspace implementation checklist derived from the above
 

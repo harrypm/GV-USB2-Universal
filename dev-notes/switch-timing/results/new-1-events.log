@@ -1,0 +1,16 @@
+02:10:23.487 playout pal started
+02:10:26.537 open-to-frame 1 start
+02:10:28.093 open-to-frame 1 done: 1556 ms (1 frame, incl. exit)
+02:10:29.152 open-to-frame 2 start
+02:10:30.754 open-to-frame 2 done: 1603 ms (1 frame, incl. exit)
+02:10:31.809 open-to-frame 3 start
+02:10:33.357 open-to-frame 3 done: 1548 ms (1 frame, incl. exit)
+02:10:34.414 capture 1 start
+02:10:40.686 playout ntsc started
+02:10:41.875 capture 1 exited (0)
+02:10:42.065 capture 2 start
+02:10:48.906 playout pal started
+02:10:49.970 capture 2 exited (0)
+02:10:50.157 capture 3 start
+02:10:57.682 capture 3 exited (1)
+02:10:58.043 end
