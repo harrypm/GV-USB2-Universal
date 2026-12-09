@@ -6,7 +6,6 @@
  * TW9910, then the exact "phase3" register table.
  */
 #include <stddef.h>
-#include <unistd.h>
 
 #include "internal.h"
 
@@ -46,10 +45,10 @@ int gvusb2_stk1150_init(gvusb2_ctx *c)
     if (r) return r;
     r = gvusb2_reg_write(c, 0x0000, (uint8_t)(reg0 & ~0x08));
     if (r) return r;
-    usleep(15000);
+    gvusb2_sleep_us(15000);
     r = gvusb2_reg_write(c, 0x0000, (uint8_t)((reg0 & 0xf7) | 0x08));
     if (r) return r;
-    usleep(15000);
+    gvusb2_sleep_us(15000);
 
     /* main register table */
     for (t = stk1150_init_table; t->reg != 0xffff; t++) {

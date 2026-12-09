@@ -3,12 +3,45 @@
  * libgvusb2 core: device discovery, open/claim, setup orchestration.
  */
 #include <stdarg.h>
-#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <errno.h>
+#include <time.h>
+#endif
+
 #include "internal.h"
+
+void gvusb2_sleep_us(unsigned us)
+{
+#ifdef _WIN32
+    if (us >= 1000)
+        Sleep(us / 1000);
+#else
+    struct timespec ts;
+
+    ts.tv_sec = (time_t)(us / 1000000u);
+    ts.tv_nsec = (long)(us % 1000000u) * 1000L;
+    while (nanosleep(&ts, &ts) == -1 && errno == EINTR)
+        ;
+#endif
+}
+
+uint64_t gvusb2_now_ms(void)
+{
+#ifdef _WIN32
+    return (uint64_t)GetTickCount64();
+#else
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+#endif
+}
 
 void gvusb2_set_err(gvusb2_ctx *c, const char *fmt, ...)
 {
@@ -45,11 +78,27 @@ const char *gvusb2_strerror(int code)
     case GVUSB2_OK:               return "ok";
     case GVUSB2_ERR:              return "error";
     case GVUSB2_ERR_NOT_FOUND:    return "GV-USB2 not found (is it plugged in?)";
+#ifdef _WIN32
+    case GVUSB2_ERR_BUSY:         return "device busy — another program is "
+                                          "using the GV-USB2";
+    case GVUSB2_ERR_NO_PERM:      return "access denied — another program "
+                                          "may be using the GV-USB2";
+    case GVUSB2_ERR_NO_DRIVER:    return "the GV-USB2 has no usable driver — "
+                                          "install libusbK with Zadig on "
+                                          "\"Interface 0\" (video; WinUSB "
+                                          "cannot start there) and libusbK "
+                                          "or WinUSB on \"Interface 2\" "
+                                          "(audio); see "
+                                          "docs/INSTALL-WINDOWS.md";
+#else
     case GVUSB2_ERR_BUSY:         return "device busy";
     case GVUSB2_ERR_NO_PERM:      return "permission denied — install "
                                           "packaging/udev/99-gvusb2.rules "
                                           "(see scripts/linux-bringup.sh) "
                                           "or run as root";
+    case GVUSB2_ERR_NO_DRIVER:    return "no usable USB driver for the "
+                                          "GV-USB2 interface";
+#endif
     case GVUSB2_ERR_I2C_TIMEOUT:  return "I2C timeout talking to the decoder";
     case GVUSB2_ERR_USB:          return "USB error";
     case GVUSB2_ERR_INVALID:      return "invalid argument or device response";
@@ -81,10 +130,31 @@ static int apply_standard(gvusb2_ctx *c, gvusb2_standard std)
 static void ctx_free(gvusb2_ctx *c)
 {
     gvusb2_bufs_free(c);
+    gvusb2_audio_free_state(c);
+    pthread_mutex_destroy(&c->ev_lock);
+    pthread_cond_destroy(&c->drain);
     pthread_cond_destroy(&c->cond);
     pthread_mutex_destroy(&c->i2c_lock);
     pthread_mutex_destroy(&c->lock);
     free(c);
+}
+
+/*
+ * Map a failed claim of one of our interfaces. On Windows a claim of an
+ * interface without WinUSB fails NOT_FOUND / NOT_SUPPORTED (libusb's
+ * WinUSB backend has no handle for it).
+ */
+static int claim_err(int r)
+{
+#ifdef _WIN32
+    if (r == LIBUSB_ERROR_NOT_FOUND || r == LIBUSB_ERROR_NOT_SUPPORTED)
+        return GVUSB2_ERR_NO_DRIVER;
+#endif
+    if (r == LIBUSB_ERROR_ACCESS)
+        return GVUSB2_ERR_NO_PERM;
+    if (r == LIBUSB_ERROR_NO_DEVICE)
+        return GVUSB2_ERR_DISCONNECTED;
+    return GVUSB2_ERR_BUSY;
 }
 
 static int discover_interfaces(gvusb2_ctx *c)
@@ -157,6 +227,9 @@ int gvusb2_open(gvusb2_ctx **out)
     pthread_mutex_init(&c->lock, NULL);
     pthread_mutex_init(&c->i2c_lock, NULL);
     pthread_cond_init(&c->cond, NULL);
+    pthread_cond_init(&c->drain, NULL);
+    pthread_mutex_init(&c->ev_lock, NULL);
+    gvusb2_audio_init_state(c);
 
     c->debug = getenv("GVUSB2_DEBUG") != NULL;
 
@@ -166,28 +239,50 @@ int gvusb2_open(gvusb2_ctx **out)
         return gvusb2_map_usb_err(r);
     }
 
-    c->dh = libusb_open_device_with_vid_pid(c->usb, GVUSB2_VID, GVUSB2_PID);
-    if (!c->dh) {
-        /* distinguish "not plugged in" from "plugged in but no
-         * permission on the usbfs node" */
+    /*
+     * Open explicitly (not libusb_open_device_with_vid_pid) to keep the
+     * reason a plugged-in stick cannot be opened: Linux EACCES = usbfs
+     * permissions; Windows NOT_FOUND = no WinUSB driver on any of its
+     * interfaces (measured 2026-12-08 with the interfaces driverless).
+     */
+    {
         libusb_device **list;
         ssize_t n = libusb_get_device_list(c->usb, &list);
         ssize_t i;
         int found = 0;
 
+        r = LIBUSB_ERROR_NOT_FOUND;
         for (i = 0; i < n; i++) {
             struct libusb_device_descriptor d;
             if (libusb_get_device_descriptor(list[i], &d) ==
                 LIBUSB_SUCCESS &&
                 d.idVendor == GVUSB2_VID && d.idProduct == GVUSB2_PID) {
                 found = 1;
-                break;
+                r = libusb_open(list[i], &c->dh);
+                if (r == LIBUSB_SUCCESS)
+                    break;
             }
         }
-        libusb_free_device_list(list, 1);
-        libusb_exit(c->usb);
-        ctx_free(c);
-        return found ? GVUSB2_ERR_NO_PERM : GVUSB2_ERR_NOT_FOUND;
+        if (n >= 0)
+            libusb_free_device_list(list, 1);
+        if (!found || r != LIBUSB_SUCCESS) {
+            int code;
+
+            if (!found)
+                code = GVUSB2_ERR_NOT_FOUND;
+#ifdef _WIN32
+            else if (r == LIBUSB_ERROR_NOT_FOUND ||
+                     r == LIBUSB_ERROR_NOT_SUPPORTED)
+                code = GVUSB2_ERR_NO_DRIVER;
+#endif
+            else if (r == LIBUSB_ERROR_ACCESS)
+                code = GVUSB2_ERR_NO_PERM;
+            else
+                code = gvusb2_map_usb_err(r);
+            libusb_exit(c->usb);
+            ctx_free(c);
+            return code;
+        }
     }
 
     r = discover_interfaces(c);
@@ -215,8 +310,9 @@ int gvusb2_open(gvusb2_ctx **out)
 
     r = libusb_claim_interface(c->dh, c->video_if);
     if (r) {
-        gvusb2_set_err(c, "claim_interface: %s", libusb_error_name(r));
-        r = (r == LIBUSB_ERROR_ACCESS) ? GVUSB2_ERR_NO_PERM : GVUSB2_ERR_BUSY;
+        gvusb2_set_err(c, "claim video interface %d: %s", c->video_if,
+                       libusb_error_name(r));
+        r = claim_err(r);
         goto fail;
     }
 
@@ -268,6 +364,7 @@ void gvusb2_close(gvusb2_ctx *ctx)
     if (!ctx)
         return;
     gvusb2_stop_streaming(ctx);
+    gvusb2_audio_stop(ctx);
     if (ctx->audio_claimed) {
         libusb_set_interface_alt_setting(ctx->dh, ctx->audio_if, 0);
         libusb_release_interface(ctx->dh, ctx->audio_if);
@@ -352,6 +449,8 @@ int gvusb2_setup(gvusb2_ctx *ctx, gvusb2_standard std, gvusb2_input input)
     ctx->input = input;
     r = apply_standard(ctx, std);
     if (r) return r;
+    ctx->decoder_cfg_ms = gvusb2_now_ms();
+    ctx->tw_powered_down = 0;   /* phase6 powered everything up */
 
     gvusb2_tw_reg_dump(ctx, "after setup");
     gvusb2_bridge_reg_dump(ctx, "after setup");
@@ -366,18 +465,25 @@ int gvusb2_set_standard(gvusb2_ctx *ctx, gvusb2_standard std)
     r = gvusb2_tw9910_set_std(ctx, std);
     if (r) return r;
 
-    return apply_standard(ctx, std);
+    r = apply_standard(ctx, std);
+    if (r) return r;
+    ctx->decoder_cfg_ms = gvusb2_now_ms();
+    return GVUSB2_OK;
 }
 
+/*
+ * Allowed while streaming, as the kernel driver's vidioc_s_input(): only
+ * the TW9910 INFORM mux bits change (an I2C write like the procamp
+ * setters); the raster and the bridge stay as they are, so the stream
+ * goes on and the decoder relocks to the other input.
+ */
 int gvusb2_set_input(gvusb2_ctx *ctx, gvusb2_input input)
 {
-    int r = check_not_streaming(ctx);
-    if (r) return r;
-
-    r = gvusb2_tw9910_set_input(ctx, input);
+    int r = gvusb2_tw9910_set_input(ctx, input);
     if (r) return r;
 
     ctx->input = input;
+    ctx->decoder_cfg_ms = gvusb2_now_ms();   /* the next stream start settles */
     return GVUSB2_OK;
 }
 
@@ -518,9 +624,25 @@ int gvusb2_detect_standard(gvusb2_ctx *ctx, int timeout_ms,
                            gvusb2_standard *out)
 {
     gvusb2_signal sig;
-    int waited, r;
+    uint64_t t0;
+    int r, streaming;
 
-    for (waited = 0;; waited += 10) {
+    /*
+     * STATUS1 is frozen while the decoder is powered down, which stream
+     * stop does (Linux finding 2026-12-04: a stale "locked" or "no
+     * signal" after the previous stream). Power the analog side up
+     * first; outputs stay as they are.
+     */
+    pthread_mutex_lock(&ctx->lock);
+    streaming = ctx->streaming;
+    pthread_mutex_unlock(&ctx->lock);
+    if (!streaming) {
+        r = gvusb2_tw9910_power_up(ctx);
+        if (r)
+            return r;
+    }
+
+    for (t0 = gvusb2_now_ms();;) {
         r = gvusb2_get_signal(ctx, &sig);
         if (r)
             return r;
@@ -528,9 +650,9 @@ int gvusb2_detect_standard(gvusb2_ctx *ctx, int timeout_ms,
             *out = sig.is_50hz ? GVUSB2_PAL : GVUSB2_NTSC;
             return GVUSB2_OK;
         }
-        if (waited >= timeout_ms)
+        if (gvusb2_now_ms() - t0 >= (uint64_t)(timeout_ms > 0 ? timeout_ms : 0))
             break;
-        usleep(10000);
+        gvusb2_sleep_us(10000);
     }
     gvusb2_set_err(ctx, "no locked signal within %d ms (STATUS1=0x%02x)",
                    timeout_ms, sig.raw);

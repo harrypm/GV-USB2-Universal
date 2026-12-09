@@ -61,6 +61,7 @@ void gvusb2_frame_ready(gvusb2_ctx *c)
     pthread_mutex_lock(&c->lock);
     if (c->ready_pending)
         c->stats.cb_dropped++;   /* consumer never took the last one */
+    c->fseq[c->asm_idx] = c->asm_seq++;
     t = c->asm_idx;
     c->asm_idx = c->ready_idx;
     c->ready_idx = t;
@@ -90,8 +91,16 @@ static void *worker_fn(void *arg)
         c->ready_pending = 0;
         pthread_mutex_unlock(&c->lock);
 
-        if (c->cb)
+        if (c->cb_ex) {
+            gvusb2_frame f;
+
+            f.data = c->fbuf[c->work_idx];
+            f.len = c->frame_len;
+            f.seq = c->fseq[c->work_idx];
+            c->cb_ex(&f, c->cb_user);
+        } else if (c->cb) {
             c->cb(c->fbuf[c->work_idx], c->frame_len, c->cb_user);
+        }
     }
     return NULL;
 }

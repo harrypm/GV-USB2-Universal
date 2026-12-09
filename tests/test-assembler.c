@@ -102,7 +102,7 @@ static void test_weave(void)
     gvusb2_stats st;
 
     fprintf(stderr, "test_weave\n");
-    status(c, 0x00);                  /* first boundary: start */
+    status(c, 0x40);                  /* a frame end: the next one starts */
     data(c, 'A', BPL);                /* field 0 -> row 0 */
     data(c, 'B', BPL);                /*         -> row 2 */
     status(c, 0x00);                  /* even: second field at row 1 */
@@ -119,8 +119,10 @@ static void test_weave(void)
         CHECK(row_is(f, 3, 'D'));
     }
     CHECK(c->frame != f);             /* assembler moved to a new buffer */
+    CHECK(c->fseq[c->ready_idx] == 0);   /* first frame period */
     stats(c, &st);
     CHECK(st.frames == 1);
+    CHECK(st.partial == 0);
     CHECK(st.desyncs == 0);
     CHECK(st.overflows == 0);
     CHECK(st.status_pkts == 3);
@@ -128,7 +130,8 @@ static void test_weave(void)
     rm_ctx(c);
 }
 
-/* data before the first status packet is counted but not stored */
+/* data before a frame start is counted but not stored; only a frame-end
+ * marker starts a frame (a second-field marker does not) */
 static void test_idle_until_status(void)
 {
     gvusb2_ctx *c = mk_ctx();
@@ -138,11 +141,83 @@ static void test_idle_until_status(void)
     data(c, 'X', BPL);
     CHECK(c->f_active == 0);
     CHECK(c->f_pos == 0);
-    status(c, 0x00);
+    status(c, 0x00);                  /* mid-frame: keep waiting */
+    CHECK(c->f_active == 0);
+    status(c, 0x40);                  /* frame end: start */
     CHECK(c->f_active == 1);
     stats(c, &st);
     CHECK(st.data_bytes == BPL);
     CHECK(st.frames == 0);
+    rm_ctx(c);
+}
+
+/* a frame with only one field is dropped, counted, and its period still
+ * advances the sequence; the next whole frame is delivered */
+static void test_partial_dropped(void)
+{
+    gvusb2_ctx *c = mk_ctx();
+    const uint8_t *f;
+    gvusb2_stats st;
+
+    fprintf(stderr, "test_partial_dropped\n");
+    status(c, 0x40);                  /* start */
+    data(c, 'P', BPL);                /* field 0 only ... */
+    status(c, 0x40);                  /* ... then a frame end: drop */
+    stats(c, &st);
+    CHECK(st.frames == 0);
+    CHECK(st.partial == 1);
+    CHECK(c->ready_pending == 0);
+
+    status(c, 0x00);                  /* second field only ... */
+    data(c, 'Q', BPL);
+    status(c, 0x40);                  /* ... drop as well */
+    stats(c, &st);
+    CHECK(st.partial == 2);
+
+    data(c, 'A', BPL);                /* a whole frame */
+    data(c, 'B', BPL);
+    status(c, 0x00);
+    data(c, 'C', BPL);
+    data(c, 'D', BPL);
+    status(c, 0x40);
+    f = ready_buf(c);
+    CHECK(f != NULL);
+    if (f) {
+        CHECK(row_is(f, 0, 'A'));
+        CHECK(row_is(f, 1, 'C'));
+        CHECK(row_is(f, 2, 'B'));
+        CHECK(row_is(f, 3, 'D'));
+    }
+    CHECK(c->fseq[c->ready_idx] == 2);   /* two periods went before it */
+    stats(c, &st);
+    CHECK(st.frames == 1);
+    rm_ctx(c);
+}
+
+/* safety net: a stream that never shows the expected markers still
+ * starts after GVUSB2_RESYNC_MAX status packets, and still delivers
+ * after GVUSB2_RESYNC_MAX frame ends without a whole frame */
+static void test_resync_safety_net(void)
+{
+    gvusb2_ctx *c = mk_ctx();
+    gvusb2_stats st;
+    int i;
+
+    fprintf(stderr, "test_resync_safety_net\n");
+    for (i = 0; i < GVUSB2_RESYNC_MAX - 1; i++)
+        status(c, 0x00);
+    CHECK(c->f_active == 0);
+    status(c, 0x00);                  /* the 8th: start anyway */
+    CHECK(c->f_active == 1);
+
+    for (i = 0; i < GVUSB2_RESYNC_MAX - 1; i++)
+        status(c, 0x40);              /* empty frames: dropped */
+    stats(c, &st);
+    CHECK(st.partial == (uint64_t)(GVUSB2_RESYNC_MAX - 1));
+    CHECK(st.frames == 0);
+    status(c, 0x40);                  /* the 8th: deliver anyway */
+    stats(c, &st);
+    CHECK(st.frames == 1);
     rm_ctx(c);
 }
 
@@ -153,7 +228,7 @@ static void test_split_lines(void)
     const uint8_t *f;
 
     fprintf(stderr, "test_split_lines\n");
-    status(c, 0x00);
+    status(c, 0x40);
     data(c, 'A', 3);
     data(c, 'A', BPL - 3);            /* completes row 0 */
     data(c, 'B', BPL + 2);            /* row 2 + 2 bytes of row 4 (none) */
@@ -179,7 +254,7 @@ static void test_even_even_emits(void)
     gvusb2_stats st;
 
     fprintf(stderr, "test_even_even_emits\n");
-    status(c, 0x00);
+    status(c, 0x40);                  /* start */
     status(c, 0x00);                  /* -> field 1 */
     status(c, 0x00);                  /* field 1 already: emit */
     stats(c, &st);
@@ -196,7 +271,7 @@ static void test_overflow(void)
     int i;
 
     fprintf(stderr, "test_overflow\n");
-    status(c, 0x00);
+    status(c, 0x40);
     for (i = 0; i < 8; i++)
         data(c, 'Z', BPL);            /* field 0 only has room for 2 */
     stats(c, &st);
@@ -340,6 +415,8 @@ int main(void)
 {
     test_weave();
     test_idle_until_status();
+    test_partial_dropped();
+    test_resync_safety_net();
     test_split_lines();
     test_even_even_emits();
     test_overflow();

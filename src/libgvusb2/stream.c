@@ -1,19 +1,103 @@
 /* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
 /*
- * Isochronous video streaming: libusb transfer plumbing, the event
- * thread, and stream start/stop. Payload parsing lives in assemble.c,
- * frame hand-off to the user callback in deliver.c.
+ * Isochronous video streaming: libusb transfer plumbing, the shared
+ * event thread, and stream start/stop. Payload parsing lives in
+ * assemble.c, frame hand-off to the user callback in deliver.c, audio in
+ * audio.c.
  *
  * USB geometry: by default 16 transfers x 64 iso packets of 3072 bytes
  * on endpoint 0x82 (192 KB per URB — SWIOTLB hosts cannot DMA-map
  * larger single chunks; see internal.h). Total in-flight buffering
- * matches the kernel driver (3 MB).
+ * matches the kernel driver (3 MB). 64 packets is also a multiple of 8
+ * microframes, which WinUSB requires for a high-speed isochronous read.
+ *
+ * Threads: one libusb event thread per context, shared by video and
+ * audio (gvusb2_events_get/put): the first user starts it, the last one
+ * stops it. A stream stops by cancelling its own transfers and waiting
+ * for them to retire (the 'drain' condition), so the other stream keeps
+ * running undisturbed.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "internal.h"
+
+/* ------------------------------------------------------------------ */
+/* shared event thread                                                */
+/* ------------------------------------------------------------------ */
+
+static void *event_thread_fn(void *arg)
+{
+    gvusb2_ctx *c = (gvusb2_ctx *)arg;
+
+    while (!c->ev_quit) {
+        struct timeval tv = { 0, 200000 };
+
+        libusb_handle_events_timeout_completed(c->usb, &tv,
+                                               (int *)&c->ev_quit);
+    }
+    return NULL;
+}
+
+int gvusb2_events_get(gvusb2_ctx *c)
+{
+    int r = GVUSB2_OK;
+
+    pthread_mutex_lock(&c->ev_lock);
+    if (c->ev_users == 0) {
+        c->ev_quit = 0;
+        if (pthread_create(&c->event_thread, NULL, event_thread_fn, c)) {
+            gvusb2_set_err(c, "pthread_create (USB events) failed");
+            r = GVUSB2_ERR;
+        } else {
+            c->thread_started = 1;
+        }
+    }
+    if (r == GVUSB2_OK)
+        c->ev_users++;
+    pthread_mutex_unlock(&c->ev_lock);
+    return r;
+}
+
+void gvusb2_events_put(gvusb2_ctx *c)
+{
+    pthread_mutex_lock(&c->ev_lock);
+    if (c->ev_users > 0 && --c->ev_users == 0 && c->thread_started) {
+        c->ev_quit = 1;
+        libusb_interrupt_event_handler(c->usb);
+        pthread_join(c->event_thread, NULL);
+        c->thread_started = 0;
+    }
+    pthread_mutex_unlock(&c->ev_lock);
+}
+
+int gvusb2_wait_drained(gvusb2_ctx *c, const int *live, int timeout_ms)
+{
+    const uint64_t t0 = gvusb2_now_ms();
+    int r = 0;
+
+    pthread_mutex_lock(&c->lock);
+    while (*live > 0) {
+        struct timespec ts;
+
+        if (gvusb2_now_ms() - t0 >= (uint64_t)timeout_ms) {
+            r = -1;
+            break;
+        }
+        /* pthread_cond_timedwait takes CLOCK_REALTIME absolute time */
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_nsec += 100L * 1000000L;
+        if (ts.tv_nsec >= 1000000000L) {
+            ts.tv_sec++;
+            ts.tv_nsec -= 1000000000L;
+        }
+        pthread_cond_timedwait(&c->drain, &c->lock, &ts);
+    }
+    pthread_mutex_unlock(&c->lock);
+    return r;
+}
 
 /* ------------------------------------------------------------------ */
 /* libusb isochronous plumbing                                        */
@@ -71,40 +155,42 @@ static void LIBUSB_CALL iso_cb(struct libusb_transfer *t)
                 c->disconnected = 1;
         }
     }
-    if (!resubmitted)
+    if (!resubmitted) {
         c->live_transfers--;
+        pthread_cond_broadcast(&c->drain);
+    }
     pthread_mutex_unlock(&c->lock);
 
     gvusb2_stats_flush(c);
 }
 
-static void *event_thread_fn(void *arg)
+/* cancel every video transfer and wait for them to retire; returns 0, or
+ * -1 if some never did (then they must stay allocated: freeing an
+ * in-flight transfer is undefined) */
+static int retire_video_transfers(gvusb2_ctx *c)
 {
-    gvusb2_ctx *c = (gvusb2_ctx *)arg;
-    struct timeval tv = { 1, 0 };
+    int i;
 
-    for (;;) {
-        int more;
-
-        pthread_mutex_lock(&c->lock);
-        more = (c->streaming || c->live_transfers > 0);
-        pthread_mutex_unlock(&c->lock);
-
-        if (!more)
-            break;
-
-        libusb_handle_events_timeout(c->usb, &tv);
+    for (i = 0; i < GVUSB2_MAX_TRANSFERS; i++) {
+        if (c->xfers[i])
+            libusb_cancel_transfer(c->xfers[i]);
+        /* NOT_FOUND (already completed) is fine to ignore */
     }
-    return NULL;
+    if (gvusb2_wait_drained(c, &c->live_transfers, 3000)) {
+        gvusb2_set_err(c, "video transfers did not retire within 3 s");
+        return -1;
+    }
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
 /* public start/stop                                                  */
 /* ------------------------------------------------------------------ */
 
-int gvusb2_start_streaming(gvusb2_ctx *c, gvusb2_frame_cb cb, void *user)
+static int start_common(gvusb2_ctx *c, gvusb2_frame_cb cb,
+                        gvusb2_frame_ex_cb cb_ex, void *user)
 {
-    int r, i;
+    int r, i, drained;
 
     pthread_mutex_lock(&c->lock);
     if (c->streaming) {
@@ -127,12 +213,13 @@ int gvusb2_start_streaming(gvusb2_ctx *c, gvusb2_frame_cb cb, void *user)
     pthread_mutex_unlock(&c->lock);
 
     c->cb = cb;
+    c->cb_ex = cb_ex;
     c->cb_user = user;
 
     /*
-     * Fresh assembler + stats. Pre-fill every buffer with black: PAL
-     * currently delivers 480 of 576 lines (see dev notes) and the
-     * undelivered tail must render as clean black. NTSC is complete.
+     * Fresh assembler + stats. Pre-fill every buffer with black: lines
+     * the device does not deliver (PAL rows 574-575, or a smaller source
+     * in a bigger frame) must render as clean black.
      */
     for (i = 0; i < GVUSB2_NBUF; i++)
         gvusb2_fill_black(c->fbuf[i], c->frame_len);
@@ -140,7 +227,27 @@ int gvusb2_start_streaming(gvusb2_ctx *c, gvusb2_frame_cb cb, void *user)
     gvusb2_asm_reset(c);
     memset(&c->pend, 0, sizeof(c->pend));
 
-    /* kernel start order: TW9910 + bridge capture on, then transfers */
+    /*
+     * Kernel start order: video altsetting, TW9910 + bridge capture on,
+     * then transfers. (Re)selecting the altsetting here, and dropping to
+     * altsetting 0 at stop, mirrors the native driver: the endpoint
+     * starts fresh for every stream and no bandwidth is held while idle.
+     *
+     * Measured on Windows/libusbK 2026-12-08: starting on an endpoint a
+     * previous stream left at altsetting 5 gave 0.5-1.3 s of transfers
+     * failing ERROR_INVALID_PARAMETER (141..18988 per start) and a packet
+     * desync; after a stop at altsetting 0: 0 errors, 0 desyncs. Going
+     * through altsetting 0 first also covers a previous process that was
+     * killed before its stop.
+     */
+    libusb_set_interface_alt_setting(c->dh, c->video_if, 0);
+    r = libusb_set_interface_alt_setting(c->dh, c->video_if, c->video_alt);
+    if (r) {
+        gvusb2_set_err(c, "alt setting %d on interface %d: %s", c->video_alt,
+                       c->video_if, libusb_error_name(r));
+        r = gvusb2_map_usb_err(r);
+        goto fail_hw;
+    }
     r = gvusb2_tw9910_stream_start(c);
     if (r) goto fail_hw;
     r = gvusb2_stk1150_stream_start(c);
@@ -149,24 +256,24 @@ int gvusb2_start_streaming(gvusb2_ctx *c, gvusb2_frame_cb cb, void *user)
     r = gvusb2_worker_start(c);
     if (r) goto fail_hw;
 
-    r = pthread_create(&c->event_thread, NULL, event_thread_fn, c);
-    if (r) {
-        gvusb2_set_err(c, "pthread_create failed (%d)", r);
-        r = GVUSB2_ERR;
-        goto fail_worker;
-    }
-    c->thread_started = 1;
+    r = gvusb2_events_get(c);
+    if (r) goto fail_worker;
 
     r = gvusb2_stream_submit_all(c);
     if (r) {
         pthread_mutex_lock(&c->lock);
         c->streaming = 0;
         pthread_mutex_unlock(&c->lock);
-        pthread_join(c->event_thread, NULL);
-        c->thread_started = 0;
-        gvusb2_stream_free_all(c);
+        drained = retire_video_transfers(c) == 0;
+        gvusb2_events_put(c);
+        if (drained)
+            gvusb2_stream_free_all(c);
         goto fail_worker;
     }
+
+    pthread_mutex_lock(&c->lock);
+    c->video_running = 1;
+    pthread_mutex_unlock(&c->lock);
 
     gvusb2_tw_reg_dump(c, "after stream start");
     gvusb2_bridge_reg_dump(c, "after stream start");
@@ -183,9 +290,20 @@ fail_hw:
     return r;
 }
 
+int gvusb2_start_streaming(gvusb2_ctx *c, gvusb2_frame_cb cb, void *user)
+{
+    return start_common(c, cb, NULL, user);
+}
+
+int gvusb2_start_streaming_ex(gvusb2_ctx *c, gvusb2_frame_ex_cb cb,
+                              void *user)
+{
+    return start_common(c, NULL, cb, user);
+}
+
 int gvusb2_stop_streaming(gvusb2_ctx *c)
 {
-    int i;
+    int drained;
 
     pthread_mutex_lock(&c->lock);
     if (!c->streaming) {
@@ -193,36 +311,38 @@ int gvusb2_stop_streaming(gvusb2_ctx *c)
         return GVUSB2_OK;
     }
     c->streaming = 0;
+    c->video_running = 0;
     pthread_mutex_unlock(&c->lock);
 
-    for (i = 0; i < GVUSB2_MAX_TRANSFERS; i++) {
-        if (c->xfers[i])
-            libusb_cancel_transfer(c->xfers[i]);
-        /* NOT_FOUND (already completed) is fine to ignore */
-    }
-
-    if (c->thread_started) {
-        pthread_join(c->event_thread, NULL);
-        c->thread_started = 0;
-    }
+    drained = retire_video_transfers(c) == 0;
+    gvusb2_events_put(c);
     gvusb2_worker_stop(c);
-    gvusb2_stream_free_all(c);
+    if (drained)
+        gvusb2_stream_free_all(c);
 
-    /* kernel stop order: bridge capture off, then tw9910 s_stream(0).
-     * Both fail harmlessly if the device is gone. */
+    /* kernel stop order: bridge capture off, then tw9910 s_stream(0),
+     * then altsetting 0 (frees the isochronous bandwidth). All fail
+     * harmlessly if the device is gone. */
     gvusb2_stk1150_stream_stop(c);
     gvusb2_tw9910_stream_stop(c);
-    return GVUSB2_OK;
+    if (drained)
+        libusb_set_interface_alt_setting(c->dh, c->video_if, 0);
+    return drained ? GVUSB2_OK : GVUSB2_ERR_USB;
 }
 
 int gvusb2_check_stream(gvusb2_ctx *c)
 {
     int r = GVUSB2_OK;
 
+    /* "every transfer died" only once a stream's transfers were submitted:
+     * a stream that is still starting (lock wait) has none in flight yet.
+     * Found 2026-12-08: a monitor polling from another thread ended a
+     * capture during the video start. */
     pthread_mutex_lock(&c->lock);
     if (c->disconnected)
         r = GVUSB2_ERR_DISCONNECTED;
-    else if (c->streaming && c->live_transfers <= 0)
+    else if ((c->video_running && c->live_transfers <= 0) ||
+             (c->audio_running && c->audio_live <= 0))
         r = GVUSB2_ERR_USB;
     pthread_mutex_unlock(&c->lock);
 
@@ -256,6 +376,11 @@ int gvusb2_stream_submit_all(gvusb2_ctx *c)
         /* SWIOTLB hosts cannot DMA-map more than 256 KB contiguously */
         if (n_pkts * GVUSB2_VIDEO_PKT_SIZE > 256 * 1024)
             n_pkts = (256 * 1024) / GVUSB2_VIDEO_PKT_SIZE;   /* 85 */
+#ifdef _WIN32
+        /* WinUSB: a high-speed isochronous read spans whole 1 ms frames */
+        n_pkts -= n_pkts % 8;
+        if (n_pkts < 8) n_pkts = 8;
+#endif
     }
     c->n_xfers = n_xfers;
     c->n_pkts = n_pkts;
@@ -301,23 +426,28 @@ int gvusb2_stream_submit_all(gvusb2_ctx *c)
     }
 
     for (i = 0; i < n_xfers; i++) {
-        r = libusb_submit_transfer(c->xfers[i]);
-        if (r) {
-            gvusb2_set_err(c, "iso submit %d failed: %s", i,
-                           libusb_error_name(r));
-            goto fail;
-        }
+        /* count it live first: it can complete before submit returns */
         pthread_mutex_lock(&c->lock);
         c->live_transfers++;
         pthread_mutex_unlock(&c->lock);
+        r = libusb_submit_transfer(c->xfers[i]);
+        if (r) {
+            pthread_mutex_lock(&c->lock);
+            c->live_transfers--;
+            pthread_mutex_unlock(&c->lock);
+            gvusb2_set_err(c, "iso submit %d failed: %s", i,
+                           libusb_error_name(r));
+            r = gvusb2_map_usb_err(r);
+            goto fail;
+        }
     }
     return GVUSB2_OK;
 
 fail:
     /*
      * Already-submitted transfers keep running; the caller clears
-     * 'streaming' so the event thread drains them, after which
-     * gvusb2_stream_free_all() (called by the caller) is safe.
+     * 'streaming', cancels them and waits for them to retire before
+     * gvusb2_stream_free_all().
      */
     return r;
 }

@@ -32,6 +32,9 @@ extern "C" {
 #define GVUSB2_ERR_INVALID     -7
 #define GVUSB2_ERR_DISCONNECTED -8  /* device unplugged / gone */
 #define GVUSB2_ERR_NO_SIGNAL   -9   /* no locked video on the input */
+#define GVUSB2_ERR_NO_DRIVER   -10  /* plugged in, but no usable USB driver
+                                       (Windows: no libusbK / WinUSB driver
+                                       started on the interface) */
 
 typedef struct gvusb2_ctx gvusb2_ctx;
 
@@ -77,6 +80,8 @@ typedef struct {
     uint64_t status_pkts; /* total status packets received */
     uint64_t cb_dropped;  /* frames skipped because the callback was
                              still busy with an earlier frame */
+    uint64_t partial;     /* frames dropped because one field was missing
+                             (normal once or twice at stream start) */
 } gvusb2_stats;
 
 /*
@@ -90,6 +95,23 @@ typedef struct {
  */
 typedef void (*gvusb2_frame_cb)(uint8_t *frame, size_t frame_len, void *user);
 
+/*
+ * The same, with the frame's place in the stream. 'seq' counts frame
+ * periods since stream start: it advances for every frame the device
+ * completed, including ones the consumer never got (cb_dropped) and
+ * ones dropped for a missing field (partial). A consumer that needs
+ * gap-free timestamps uses seq x frame period; a jump in seq is a real
+ * loss. Delivered only whole frames (both fields), first in time on the
+ * even (top) rows.
+ */
+typedef struct {
+    uint8_t  *data;       /* packed UYVY, valid during the callback */
+    size_t    len;
+    uint64_t  seq;
+} gvusb2_frame;
+
+typedef void (*gvusb2_frame_ex_cb)(const gvusb2_frame *f, void *user);
+
 /* Open the first GV-USB2 found (claims the video interface). */
 int  gvusb2_open(gvusb2_ctx **out);
 void gvusb2_close(gvusb2_ctx *ctx);
@@ -102,7 +124,9 @@ void gvusb2_close(gvusb2_ctx *ctx);
  */
 int gvusb2_setup(gvusb2_ctx *ctx, gvusb2_standard std, gvusb2_input input);
 
-/* Runtime changes; require streaming to be stopped. */
+/* Runtime changes. The standard requires streaming to be stopped (the
+ * raster changes); the input can change while streaming (as the kernel
+ * driver's VIDIOC_S_INPUT): the decoder relocks to the other input. */
 int gvusb2_set_standard(gvusb2_ctx *ctx, gvusb2_standard std);
 int gvusb2_set_input(gvusb2_ctx *ctx, gvusb2_input input);
 
@@ -137,9 +161,11 @@ int gvusb2_bridge_reg_write_live(gvusb2_ctx *ctx, unsigned reg, unsigned val);
 int gvusb2_bridge_reg_read(gvusb2_ctx *ctx, unsigned reg, uint8_t *val);
 
 /*
- * Procamp controls (TW9910 registers). Ranges and defaults mirror the
- * kernel driver's V4L2 controls: 0..255 default 128 for the first four,
- * 0..15 default 0 for sharpness. Set any time after gvusb2_setup().
+ * Procamp controls (TW9910 registers), raw register values 0..255 (0..15
+ * for sharpness). Defaults written by gvusb2_setup(): brightness 0x00,
+ * contrast 100 (0x64 = luma gain 1.0; 0x80 clips 100% white, measured
+ * 2026-12-08), saturation 128 (0x80 = unity), hue 0x00, sharpness 0.
+ * Set any time after gvusb2_setup().
  */
 int gvusb2_set_brightness(gvusb2_ctx *ctx, int v);
 int gvusb2_set_contrast(gvusb2_ctx *ctx, int v);
@@ -148,7 +174,53 @@ int gvusb2_set_hue(gvusb2_ctx *ctx, int v);
 int gvusb2_set_sharpness(gvusb2_ctx *ctx, int v);
 
 int gvusb2_start_streaming(gvusb2_ctx *ctx, gvusb2_frame_cb cb, void *user);
+int gvusb2_start_streaming_ex(gvusb2_ctx *ctx, gvusb2_frame_ex_cb cb,
+                              void *user);
 int gvusb2_stop_streaming(gvusb2_ctx *ctx);
+
+/*
+ * Audio: the stick's line input, raw S16LE, 48 kHz, 2 channels
+ * (interface 2, isochronous endpoint 0x84, 192 bytes per 1 ms packet).
+ * Independent of video: either can run alone or both together.
+ */
+#define GVUSB2_AUDIO_RATE      48000
+#define GVUSB2_AUDIO_CHANNELS  2
+#define GVUSB2_AUDIO_FRAME     4        /* bytes per sample frame */
+
+typedef struct {
+    const uint8_t *data;   /* interleaved S16LE L/R, valid during the call */
+    size_t         len;    /* bytes, a multiple of GVUSB2_AUDIO_FRAME */
+    uint64_t       pos;    /* sample frames before this chunk since audio
+                              start, counting silence filled in for lost
+                              packets and data lost to overruns: pos /
+                              48000 is the chunk's place in time */
+} gvusb2_audio_chunk;
+
+typedef void (*gvusb2_audio_cb)(const gvusb2_audio_chunk *a, void *user);
+
+typedef struct {
+    uint64_t bytes;        /* payload bytes received from the device */
+    uint64_t iso_errors;   /* packets lost on the bus (each filled with
+                              1 ms of silence) */
+    uint64_t overruns;     /* sample frames dropped because the consumer
+                              fell more than ~1 s behind */
+    uint64_t odd_packets;  /* packets whose length was not a whole number
+                              of sample frames (normal: the device sends a
+                              byte stream, e.g. 190 / 194-byte packets) */
+} gvusb2_audio_stats;
+
+/*
+ * Start audio capture. The callback runs on the library's audio
+ * delivery thread with chunks of chunk_bytes (rounded to whole sample
+ * frames; 0 = 10 ms). It may block briefly: up to ~1 s is buffered.
+ * Returns GVUSB2_ERR_NO_DRIVER when the audio interface cannot be
+ * claimed (Windows: no libusbK / WinUSB driver on Interface 2).
+ */
+int  gvusb2_audio_start(gvusb2_ctx *ctx, size_t chunk_bytes,
+                        gvusb2_audio_cb cb, void *user);
+int  gvusb2_audio_stop(gvusb2_ctx *ctx);
+int  gvusb2_has_audio(const gvusb2_ctx *ctx);   /* audio interface found */
+void gvusb2_get_audio_stats(const gvusb2_ctx *ctx, gvusb2_audio_stats *out);
 
 /*
  * Health check for a running stream; call periodically from the app.

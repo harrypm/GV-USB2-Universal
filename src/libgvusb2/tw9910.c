@@ -10,7 +10,6 @@
  */
 #include <stddef.h>
 #include <stdio.h>
-#include <unistd.h>
 
 #include "internal.h"
 
@@ -64,7 +63,14 @@ static const struct tw_regval procamp_defaults[] = {
     /* brightness 0 (kernel state: tw[10]=0; the old 0x80 overshot
      * and produced the green cast — A/B diff 2026-11-03) */
     { TW_BRIGHT,    0x00 },
-    { TW_CONTRAST,  0x80 },
+    /*
+     * Contrast = luma gain x 100: 0x64 is unity. The 2019 driver's 0x80
+     * (gain 1.28) measured 2026-12-08 on PAL 75% SMPTE bars from a
+     * DeckLink analog out: grey 221.8 (ref 180), 100% white CLIPPED at
+     * 254 (ref 235). With 0x64: grey 176.8, white 231.6, black 15.5,
+     * every bar within 4 codes; chroma unchanged either way.
+     */
+    { TW_CONTRAST,  0x64 },
     { TW_SAT_U,     0x80 },
     { TW_SAT_V,     0x80 },
     { TW_HUE,       0x00 },
@@ -89,7 +95,7 @@ int gvusb2_tw9910_init(gvusb2_ctx *c)
     }
 
     /* SRESET is self-clearing; give the decoder a moment */
-    usleep(2000);
+    gvusb2_sleep_us(2000);
 
     /* read the ID to learn the silicon revision (used on stream stop) */
     r = gvusb2_tw_read(c, TW_ID, &id);
@@ -175,6 +181,18 @@ int gvusb2_tw9910_stream_start(gvusb2_ctx *c)
     int r;
 
     /*
+     * Power the analog side up BEFORE the lock wait (2026-12-08, Windows
+     * port). Stream stop powers it down, which freezes STATUS1: a second
+     * stream in the same session then waited out the full timeout on a
+     * stale status (the Linux driver's "+3.3 s start", 2026-12-04). The
+     * first stream after gvusb2_setup() is unchanged: phase6 has already
+     * powered everything up. Outputs are enabled below, after the settle,
+     * as before.
+     */
+    r = gvusb2_tw9910_power_up(c);
+    if (r) return r;
+
+    /*
      * Sync-lock wait, then settle (A/B diff insight, 2026-11-03): the
      * kernel driver streams seconds after probe, by which time the
      * decoder has locked and its auto standard detection has settled;
@@ -191,22 +209,44 @@ int gvusb2_tw9910_stream_start(gvusb2_ctx *c)
      */
     {
         const uint8_t want = TW_ST1_HLOCK | TW_ST1_VLOCK;
-        int i, locked = 0;
+        const uint64_t t0 = gvusb2_now_ms();
+        int locked = 0, reads = 0;
         uint8_t st = 0;
+        unsigned settle_ms = 700;
 
-        for (i = 0; i < 200; i++) {          /* up to ~1 s */
+        /* up to 1 s, by the clock: a sleep can last longer than asked
+         * (Windows timer resolution) */
+        while (gvusb2_now_ms() - t0 < 1000) {
             if (gvusb2_tw_read(c, TW_STATUS1, &st) != GVUSB2_OK)
                 break;
+            reads++;
             if (!(st & TW_ST1_VDLOSS) && (st & want) == want) {
                 locked = 1;
                 break;
             }
-            usleep(5000);
+            gvusb2_sleep_us(5000);
+        }
+        /*
+         * Standard-detect settle: 700 ms after the decoder's last
+         * configuration change, not after every stream start (2026-12-09).
+         * The settle covers a decoder that was just set up, switched or
+         * powered up (streaming earlier killed chroma / gave NTSC geometry,
+         * 2026-11-03). A decoder locked at the first read and configured
+         * long enough ago has settled: a new capture process opens the
+         * stick, detects the standard and starts ~1 s later, so the fixed
+         * sleep only added 0.7 s to every preview start and every PAL/NTSC
+         * follow. Lock found during the wait, or no lock: the full settle
+         * after it, as before.
+         */
+        if (locked && reads == 1 && c->decoder_cfg_ms) {
+            const uint64_t since = gvusb2_now_ms() - c->decoder_cfg_ms;
+            settle_ms = since >= 700 ? 0 : (unsigned)(700 - since);
         }
         if (c->debug)
-            fprintf(stderr, "gvusb2: decoder %s (STATUS1=0x%02x)\n",
-                    locked ? "locked" : "NOT locked — no signal?", st);
-        usleep(700000);                      /* standard-detect settle */
+            fprintf(stderr, "gvusb2: decoder %s (STATUS1=0x%02x), settle %u ms\n",
+                    locked ? "locked" : "NOT locked — no signal?", st, settle_ms);
+        if (settle_ms)
+            gvusb2_sleep_us(settle_ms * 1000u);
     }
 
     /*
@@ -256,12 +296,28 @@ int gvusb2_tw9910_stream_start(gvusb2_ctx *c)
     return gvusb2_tw_set_mask(c, TW_ACNTL2, 0x40, 0x00);
 }
 
+/* the power half of tw9910_s_stream(1): ADC/PLL power-downs cleared */
+int gvusb2_tw9910_power_up(gvusb2_ctx *c)
+{
+    int r = gvusb2_tw_set_mask(c, TW_ACNTL1, 0x0e, 0x00);
+    if (r) return r;
+    r = gvusb2_tw_set_mask(c, TW_ACNTL2, 0x40, 0x00);
+    if (r) return r;
+    if (c->tw_powered_down) {
+        /* the ADCs / PLL restart: a configuration change for the settle */
+        c->tw_powered_down = 0;
+        c->decoder_cfg_ms = gvusb2_now_ms();
+    }
+    return GVUSB2_OK;
+}
+
 /* mainline tw9910_s_stream(0): tri-state outputs + power down */
 int gvusb2_tw9910_stream_stop(gvusb2_ctx *c)
 {
     uint8_t off = (c->tw9910_rev == 1) ? 0x07 : 0x06;
     int r;
 
+    c->tw_powered_down = 1;   /* also when a write below fails: settle again */
     r = gvusb2_tw_set_mask(c, TW_OPFORM, 0x07, off);
     if (r) return r;
     r = gvusb2_tw_set_mask(c, TW_ACNTL1, 0x0e, 0x0e);

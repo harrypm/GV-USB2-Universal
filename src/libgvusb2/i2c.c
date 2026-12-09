@@ -5,7 +5,6 @@
  * the kernel driver's busy-wait never increments its attempt counter
  * (infinite-loop bug); this version is bounded.
  */
-#include <unistd.h>
 
 #include "internal.h"
 
@@ -35,7 +34,7 @@ static int i2c_busy_wait(gvusb2_ctx *c, uint8_t wait_mask)
             return r;
         if (flag & wait_mask)
             return GVUSB2_OK;
-        usleep(200);
+        gvusb2_sleep_us(200);
     }
     gvusb2_set_err(c, "i2c busy-wait timed out (mask 0x%02x)", wait_mask);
     return GVUSB2_ERR_I2C_TIMEOUT;

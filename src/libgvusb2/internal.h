@@ -35,6 +35,25 @@
 /* frame buffers rotated between assembler, ready slot and consumer */
 #define GVUSB2_NBUF 3
 
+/*
+ * Whole frames only (port of the native driver's rule, 371a8d6): a frame
+ * begins at a frame-end marker and is delivered only with both fields.
+ * Safety net: after this many status packets without a whole frame,
+ * start / deliver anyway so a consumer never waits forever.
+ */
+#define GVUSB2_RESYNC_MAX      8        /* status packets = 4 frames */
+
+/*
+ * Audio geometry (native driver): endpoint bInterval 4 = one packet per
+ * 1 ms carrying 192 bytes (48 kHz x 2 ch x 2 bytes); 8 transfers x 8
+ * packets = 8 ms per transfer.
+ */
+#define GVUSB2_AUD_TRANSFERS   8
+#define GVUSB2_AUD_PACKETS     8
+#define GVUSB2_AUD_PKT_SIZE    256      /* wMaxPacketSize */
+#define GVUSB2_AUD_PKT_BYTES   192      /* payload of one 1 ms packet */
+#define GVUSB2_AUD_RING        (192u * 1000u)   /* ~1 s */
+
 struct gvusb2_ctx {
     libusb_context       *usb;
     libusb_device_handle *dh;
@@ -49,18 +68,35 @@ struct gvusb2_ctx {
     gvusb2_input          input;
     int                   tw9910_rev;    /* TW9910 silicon revision, 0 or 1 */
     int                   debug;         /* GVUSB2_DEBUG set at open time */
+    /* the decoder's last configuration change (setup, standard, input,
+     * power-up from power-down), gvusb2_now_ms(); 0 = never. Stream start
+     * lets the decoder settle 700 ms after it, not after every start */
+    uint64_t              decoder_cfg_ms;
+    int                   tw_powered_down; /* stream stop powered it down */
 
     /* 'lock' guards: streaming, live_transfers, disconnected, stats,
      * and the delivery hand-off fields below */
     pthread_mutex_t       lock;
     pthread_mutex_t       i2c_lock;      /* serialises multi-step I2C ops */
 
-    /* USB streaming */
-    int                   streaming;
-    int                   live_transfers;
-    int                   disconnected;  /* a transfer saw NO_DEVICE */
+    /* libusb event thread, shared by video and audio: started by the
+     * first user, stopped by the last (stream.c gvusb2_events_get/put) */
+    pthread_mutex_t       ev_lock;       /* serialises events_get/put */
     pthread_t             event_thread;
     int                   thread_started;
+    int                   ev_users;
+    volatile int          ev_quit;
+    pthread_cond_t        drain;         /* a transfer retired ('lock') */
+
+    /* USB streaming */
+    int                   streaming;
+    int                   video_running; /* transfers submitted: only then
+                                            does 0 live transfers mean dead
+                                            (start sets 'streaming' ~1 s
+                                            earlier, before the lock wait) */
+    int                   audio_running; /* the same for audio */
+    int                   live_transfers;
+    int                   disconnected;  /* a transfer saw NO_DEVICE */
     int                   n_xfers;       /* runtime URB geometry */
     int                   n_pkts;
     struct libusb_transfer *xfers[GVUSB2_MAX_TRANSFERS];
@@ -78,9 +114,12 @@ struct gvusb2_ctx {
     pthread_t             worker;
     pthread_cond_t        cond;
     gvusb2_frame_cb       cb;
+    gvusb2_frame_ex_cb    cb_ex;
     void                 *cb_user;
+    uint64_t              fseq[GVUSB2_NBUF]; /* seq of the frame in fbuf[i] */
+    uint64_t              asm_seq;       /* next frame period's seq */
 
-    /* frame assembler — faithful port of the kernel driver's logic;
+    /* frame assembler — port of the native driver's logic;
      * touched only from the event thread while streaming */
     uint8_t              *frame;         /* == fbuf[asm_idx] */
     size_t                frame_len;
@@ -88,11 +127,39 @@ struct gvusb2_ctx {
     size_t                f_line;
     int                   f_field;
     int                   f_active;
+    size_t                f_got[2];      /* bytes stored per field */
+    int                   f_skipped;     /* status packets since the last
+                                            whole frame (resync net) */
     int                   counter;       /* mod-64 packet counter */
 
     gvusb2_stats          stats;         /* guarded by 'lock' */
     gvusb2_stats          pend;          /* event thread only; folded into
                                             'stats' by gvusb2_stats_flush */
+
+    /* audio (audio.c). 'alock' guards the ring, the stats and the
+     * worker hand-off; audio_on / audio_live are under 'lock' like the
+     * video transfer counts (the event thread's exit and drain waits use
+     * them). */
+    int                   audio_on;
+    int                   audio_live;    /* audio transfers in flight */
+    struct libusb_transfer *axfers[GVUSB2_AUD_TRANSFERS];
+    uint8_t               *abufs[GVUSB2_AUD_TRANSFERS];
+    pthread_mutex_t       alock;
+    pthread_cond_t        acond;
+    uint8_t              *aring;         /* GVUSB2_AUD_RING bytes */
+    size_t                ahead, afill;  /* write index, bytes queued */
+    uint64_t              askip;         /* frames lost to overruns, not
+                                            yet folded into apos */
+    size_t                adropped;      /* bytes of an overrun not yet a
+                                            whole number of frames */
+    uint64_t              apos;          /* frames handed to the consumer */
+    size_t                achunk;        /* bytes per callback */
+    int                   aworker_quit;
+    int                   aworker_started;
+    pthread_t             aworker;
+    gvusb2_audio_cb       acb;
+    void                 *acb_user;
+    gvusb2_audio_stats    astats;        /* guarded by 'alock' */
     char                  err[256];
 };
 
@@ -130,9 +197,34 @@ int gvusb2_tw9910_stream_stop(gvusb2_ctx *c);
 #define TW_ST1_MONO    0x02
 #define TW_ST1_DET50   0x01   /* 50 Hz source detected */
 
+/* tw9910.c — decoder analog power (ACNTL1/ACNTL2) without touching the
+ * output tri-state; status (STATUS1) is frozen while powered down */
+int gvusb2_tw9910_power_up(gvusb2_ctx *c);
+
 /* stream.c */
 int  gvusb2_stream_submit_all(gvusb2_ctx *c);
 void gvusb2_stream_free_all(gvusb2_ctx *c);
+/* shared libusb event thread: get before submitting transfers, put after
+ * they have all retired (the last put joins the thread) */
+int  gvusb2_events_get(gvusb2_ctx *c);
+void gvusb2_events_put(gvusb2_ctx *c);
+/* wait (lock NOT held) until *live reaches 0; 0 = drained, -1 = timeout */
+int  gvusb2_wait_drained(gvusb2_ctx *c, const int *live, int timeout_ms);
+
+/* audio.c */
+void gvusb2_audio_init_state(gvusb2_ctx *c);
+void gvusb2_audio_free_state(gvusb2_ctx *c);
+
+/*
+ * Portable sleep in microseconds. On Windows a sub-millisecond request
+ * returns at once: Sleep(1) lasts up to 15.6 ms at the default timer
+ * resolution, and every caller of a short sleep is a poll loop whose
+ * each step is already a USB control round trip.
+ */
+void gvusb2_sleep_us(unsigned us);
+
+/* monotonic milliseconds, for time-based waits */
+uint64_t gvusb2_now_ms(void);
 
 /* assemble.c — iso payload -> frames (event thread) */
 void gvusb2_asm_reset(gvusb2_ctx *c);
@@ -147,8 +239,12 @@ void gvusb2_frame_ready(gvusb2_ctx *c);           /* event thread */
 int  gvusb2_worker_start(gvusb2_ctx *c);
 void gvusb2_worker_stop(gvusb2_ctx *c);
 
+#if defined(__GNUC__)
 void gvusb2_set_err(gvusb2_ctx *c, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
+#else
+void gvusb2_set_err(gvusb2_ctx *c, const char *fmt, ...);
+#endif
 
 /* map a negative libusb error code onto the GVUSB2_ERR_* space */
 int gvusb2_map_usb_err(int libusb_err);

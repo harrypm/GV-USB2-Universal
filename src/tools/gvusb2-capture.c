@@ -17,6 +17,11 @@
 
 #include <getopt.h>
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 #include "../libgvusb2/gvusb2.h"
 #include "tool-common.h"
 
@@ -25,10 +30,56 @@ static FILE *g_out = NULL;
 static uint64_t g_written = 0;
 static int g_out_failed = 0;
 
+/* audio: a WAV file (sizes patched at the end) */
+static FILE *g_wav = NULL;
+static uint64_t g_wav_bytes = 0;
+static uint64_t g_wav_next_pos = 0;   /* expected chunk pos (gap check) */
+static uint64_t g_wav_gaps = 0;
+
 static void on_sig(int s)
 {
     (void)s;
     g_stop = 1;
+}
+
+static void put_le(uint8_t *p, uint32_t v, int n)
+{
+    int i;
+
+    for (i = 0; i < n; i++)
+        p[i] = (uint8_t)(v >> (8 * i));
+}
+
+/* 44-byte PCM WAV header: S16LE, 48 kHz, stereo */
+static void wav_header(FILE *f, uint32_t data_bytes)
+{
+    uint8_t h[44];
+
+    memcpy(h, "RIFF", 4);
+    put_le(h + 4, 36 + data_bytes, 4);
+    memcpy(h + 8, "WAVEfmt ", 8);
+    put_le(h + 16, 16, 4);                          /* fmt chunk size */
+    put_le(h + 20, 1, 2);                           /* PCM */
+    put_le(h + 22, GVUSB2_AUDIO_CHANNELS, 2);
+    put_le(h + 24, GVUSB2_AUDIO_RATE, 4);
+    put_le(h + 28, GVUSB2_AUDIO_RATE * GVUSB2_AUDIO_FRAME, 4);
+    put_le(h + 32, GVUSB2_AUDIO_FRAME, 2);          /* block align */
+    put_le(h + 34, 16, 2);                          /* bits */
+    memcpy(h + 36, "data", 4);
+    put_le(h + 40, data_bytes, 4);
+    fwrite(h, 1, sizeof(h), f);
+}
+
+static void audio_cb(const gvusb2_audio_chunk *a, void *user)
+{
+    (void)user;
+    if (!g_wav)
+        return;
+    if (a->pos != g_wav_next_pos)
+        g_wav_gaps++;
+    g_wav_next_pos = a->pos + a->len / GVUSB2_AUDIO_FRAME;
+    if (fwrite(a->data, 1, a->len, g_wav) == a->len)
+        g_wav_bytes += a->len;
 }
 
 static void frame_cb(uint8_t *frame, size_t len, void *user)
@@ -62,10 +113,13 @@ static void usage(FILE *f)
 "                             input select (default: composite)\n"
 "  -o, --output PATH         output file, or '-' for stdout\n"
 "                             (default '-', refused on a terminal)\n"
+"  -a, --audio PATH          also capture the line input to a WAV file\n"
+"                             (S16LE, 48 kHz, stereo)\n"
+"  --audio-only              audio only: no video stream (-o ignored)\n"
 "  -n, --frames N            stop after N frames\n"
 "  -t, --seconds S           stop after S seconds\n"
 "  --brightness N            0..255, default 128 (device default)\n"
-"  --contrast N              0..255, default 128\n"
+"  --contrast N              0..255 = luma gain x 100, default 100 (unity)\n"
 "  --saturation N            0..255, default 128\n"
 "  --hue N                   0..255, default 128\n"
 "  --sharpness N             0..15, default 0\n"
@@ -96,6 +150,8 @@ int main(int argc, char **argv)
         { "hue",            required_argument, NULL,  4  },
         { "sharpness",      required_argument, NULL,  5  },
         { "stats-interval", required_argument, NULL,  6  },
+        { "audio",          required_argument, NULL, 'a' },
+        { "audio-only",     no_argument,       NULL,  9  },
         { "help",           no_argument,       NULL, 'h' },
         { NULL, 0, NULL, 0 },
     };
@@ -106,6 +162,8 @@ int main(int argc, char **argv)
     struct std_watch watch = { 0 };
     int auto_std = 1;
     const char *outpath = "-";
+    const char *wavpath = NULL;
+    int audio_only = 0, audio_running = 0;
     long want_frames = 0, want_seconds = 0, stats_interval = 5;
     int have_bright = 0, have_contrast = 0, have_sat = 0, have_hue = 0,
         have_sharp = 0;
@@ -118,7 +176,7 @@ int main(int argc, char **argv)
     time_t t_start, t_last_stats;
     int opt;
 
-    while ((opt = getopt_long(argc, argv, "s:i:o:n:t:h", opts, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "s:i:o:a:n:t:h", opts, NULL)) != -1) {
         switch (opt) {
         case 's':
             auto_std = 0;
@@ -143,19 +201,32 @@ int main(int argc, char **argv)
         case 4:  have_hue = 1;       hue = atoi(optarg); break;
         case 5:  have_sharp = 1;     sharp = atoi(optarg); break;
         case 6:  stats_interval = atol(optarg); break;
+        case 'a': wavpath = optarg; break;
+        case 9:  audio_only = 1; break;
         case 'h': usage(stdout); return 0;
         default:  usage(stderr); return 2;
         }
     }
+    if (audio_only && !wavpath) {
+        fprintf(stderr, "gvusb2-capture: --audio-only needs -a FILE.wav\n");
+        return 2;
+    }
 
     signal(SIGINT, on_sig);
     signal(SIGTERM, on_sig);
+#ifdef SIGPIPE
     signal(SIGPIPE, SIG_IGN);
+#endif
+#ifdef _WIN32
+    /* raw video on stdout: no CRLF translation */
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
 
     r = gvusb2_open(&ctx);
     if (r) {
-        fprintf(stderr, "gvusb2-capture: open failed: %s (%s)\n",
-                gvusb2_strerror(r), gvusb2_last_error(ctx));
+        /* no context on failure: the code says it all */
+        fprintf(stderr, "gvusb2-capture: open failed: %s\n",
+                gvusb2_strerror(r));
         return 1;
     }
 
@@ -186,7 +257,9 @@ int main(int argc, char **argv)
             vf.fps_den, input == GVUSB2_SVIDEO ? "S-Video" : "composite",
             frame_size);
 
-    if (!strcmp(outpath, "-")) {
+    if (audio_only) {
+        g_out = NULL;
+    } else if (!strcmp(outpath, "-")) {
         if (isatty(fileno(stdout))) {
             fprintf(stderr, "gvusb2-capture: refusing to write raw video "
                             "to a terminal — use -o FILE or pipe to a "
@@ -204,17 +277,47 @@ int main(int argc, char **argv)
         }
     }
 
-    r = gvusb2_start_streaming(ctx, frame_cb, NULL);
-    if (r) {
-        fprintf(stderr, "gvusb2-capture: streaming failed: %s (%s)\n",
-                gvusb2_strerror(r), gvusb2_last_error(ctx));
-        fclose(g_out);
-        gvusb2_close(ctx);
-        return 1;
+    if (wavpath) {
+        g_wav = fopen(wavpath, "wb");
+        if (!g_wav) {
+            perror(wavpath);
+            if (g_out && g_out != stdout)
+                fclose(g_out);
+            gvusb2_close(ctx);
+            return 1;
+        }
+        wav_header(g_wav, 0);
+        r = gvusb2_audio_start(ctx, 0, audio_cb, NULL);
+        if (r) {
+            fprintf(stderr, "gvusb2-capture: audio failed: %s (%s)\n",
+                    gvusb2_strerror(r), gvusb2_last_error(ctx));
+            fclose(g_wav);
+            if (g_out && g_out != stdout)
+                fclose(g_out);
+            gvusb2_close(ctx);
+            return 1;
+        }
+        audio_running = 1;
+        fprintf(stderr, "gvusb2-capture: audio -> %s (S16LE 48 kHz "
+                        "stereo)\n", wavpath);
+    }
+
+    if (!audio_only) {
+        r = gvusb2_start_streaming(ctx, frame_cb, NULL);
+        if (r) {
+            fprintf(stderr, "gvusb2-capture: streaming failed: %s (%s)\n",
+                    gvusb2_strerror(r), gvusb2_last_error(ctx));
+            if (g_out && g_out != stdout)
+                fclose(g_out);
+            gvusb2_close(ctx);      /* stops audio too */
+            if (g_wav)
+                fclose(g_wav);
+            return 1;
+        }
+        warn_signal("gvusb2-capture", ctx, std);
     }
 
     t_start = t_last_stats = time(NULL);
-    warn_signal("gvusb2-capture", ctx, std);
     fprintf(stderr, "gvusb2-capture: streaming (Ctrl-C to stop)...\n");
 
     while (!g_stop) {
@@ -224,6 +327,12 @@ int main(int argc, char **argv)
         if (stream_dead("gvusb2-capture", ctx)) {
             dead = 1;
             break;
+        }
+        if (audio_only) {
+            now = time(NULL);
+            if (want_seconds > 0 && (long)(now - t_start) >= want_seconds)
+                break;
+            continue;
         }
         /* ~1 s of a locked source of the other standard */
         if (std_changed(ctx, std, &watch, 4, &now_std)) {
@@ -264,6 +373,34 @@ int main(int argc, char **argv)
 
     gvusb2_stop_streaming(ctx);
     gvusb2_get_stats(ctx, &st);
+    if (audio_running) {
+        gvusb2_audio_stats as;
+
+        gvusb2_audio_stop(ctx);
+        gvusb2_get_audio_stats(ctx, &as);
+        /* patch the RIFF / data sizes now that the length is known */
+        if (g_wav_bytes > 0xffffffffull - 36)
+            fprintf(stderr, "gvusb2-capture: WARNING: WAV over 4 GB — "
+                            "header sizes are not valid\n");
+        fseek(g_wav, 0, SEEK_SET);
+        wav_header(g_wav, (uint32_t)g_wav_bytes);
+        fclose(g_wav);
+        fprintf(stderr,
+                "gvusb2-capture: audio — %llu bytes written (%.3f s); "
+                "device bytes=%llu iso_err=%llu overruns=%llu odd=%llu "
+                "gaps=%llu\n",
+                (unsigned long long)g_wav_bytes,
+                (double)g_wav_bytes / (GVUSB2_AUDIO_RATE * GVUSB2_AUDIO_FRAME),
+                (unsigned long long)as.bytes,
+                (unsigned long long)as.iso_errors,
+                (unsigned long long)as.overruns,
+                (unsigned long long)as.odd_packets,
+                (unsigned long long)g_wav_gaps);
+    }
+    if (audio_only) {
+        gvusb2_close(ctx);
+        return dead ? 1 : 0;
+    }
 
     if (g_out != stdout)
         fclose(g_out);
@@ -274,7 +411,7 @@ int main(int argc, char **argv)
             "gvusb2-capture: done — %llu frames (%llu bytes) written, "
             "frame size %zu\n"
             "  stats: frames=%llu dropped=%llu desyncs=%llu overflows=%llu "
-            "iso_err=%llu urb_err=%llu\n",
+            "iso_err=%llu urb_err=%llu partial=%llu\n",
             (unsigned long long)g_written,
             (unsigned long long)(g_written * frame_size),
             frame_size,
@@ -283,7 +420,8 @@ int main(int argc, char **argv)
             (unsigned long long)st.desyncs,
             (unsigned long long)st.overflows,
             (unsigned long long)st.iso_errors,
-            (unsigned long long)st.urb_errors);
+            (unsigned long long)st.urb_errors,
+            (unsigned long long)st.partial);
 
     if (g_written == 0 && !dead)
         fprintf(stderr, "gvusb2-capture: WARNING: no frames captured — "

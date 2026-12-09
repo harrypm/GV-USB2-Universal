@@ -45,18 +45,22 @@ void gvusb2_stats_flush(gvusb2_ctx *c)
     c->stats.urb_errors  += c->pend.urb_errors;
     c->stats.data_bytes  += c->pend.data_bytes;
     c->stats.status_pkts += c->pend.status_pkts;
+    c->stats.partial     += c->pend.partial;
     pthread_mutex_unlock(&c->lock);
     memset(&c->pend, 0, sizeof(c->pend));
 }
 
-/* idle until the first status packet marks a field boundary */
+/* idle until a frame-end status packet marks the start of a frame */
 void gvusb2_asm_reset(gvusb2_ctx *c)
 {
     c->f_pos = 0;
     c->f_line = 0;
     c->f_field = 0;
     c->f_active = 0;
+    c->f_got[0] = c->f_got[1] = 0;
+    c->f_skipped = 0;
     c->counter = 0;
+    c->asm_seq = 0;
 }
 
 static void start_frame(gvusb2_ctx *c)
@@ -64,6 +68,7 @@ static void start_frame(gvusb2_ctx *c)
     c->f_pos = 0;
     c->f_line = 0;
     c->f_field = 0;
+    c->f_got[0] = c->f_got[1] = 0;
     c->f_active = 1;
 }
 
@@ -88,6 +93,7 @@ static void copy_video(gvusb2_ctx *c, const uint8_t *src, int len)
         }
 
         memcpy(c->frame + c->f_pos, src, n);
+        c->f_got[c->f_field] += n;
         c->f_pos += n;
         c->f_line += n;
         len -= (int)n;
@@ -101,28 +107,60 @@ static void copy_video(gvusb2_ctx *c, const uint8_t *src, int len)
     }
 }
 
+/*
+ * Status packets mark the field boundaries: bit 0x40 set ends a frame
+ * (the first field follows), clear starts the second field.
+ *
+ * Only whole frames are delivered (port of the native driver's rule,
+ * 371a8d6, measured there: 5/120 one-field frames at stream start before,
+ * 0/120 after). A stream starts at an arbitrary point and the marker
+ * sequence can hiccup while the decoder settles: a frame is begun only at
+ * a frame end, and one that did not receive both fields is dropped (its
+ * buffer is reused, stats.partial). A dropped frame still advances the
+ * sequence: a frame period passed.
+ *
+ * Safety net: after GVUSB2_RESYNC_MAX status packets without a whole
+ * frame, start or deliver anyway, so a device that never sends the
+ * expected sequence cannot leave a consumer waiting forever.
+ */
 static void status_packet(gvusb2_ctx *c, uint8_t status)
 {
+    const int frame_end = (status & 0x40) != 0;
+
     if (!c->f_active) {
+        if (!frame_end && ++c->f_skipped < GVUSB2_RESYNC_MAX)
+            return;
+        c->f_skipped = 0;
         start_frame(c);
         return;
     }
 
-    if (status & 0x40) {
-        /* odd field -> frame complete */
-        emit_frame(c);
-        start_frame(c);
-    } else {
-        /* even field -> second field starts at line 1 */
+    if (!frame_end) {
+        /* second field starts at line 1 */
         c->f_pos = (size_t)c->fmt.width * 2;
         c->f_line = 0;
         if (c->f_field == 1) {
+            /* a frame end went missing: deliver what we have */
             emit_frame(c);
             start_frame(c);
         } else {
             c->f_field = 1;
         }
+        return;
     }
+
+    if ((c->f_field == 1 && c->f_got[0] && c->f_got[1]) ||
+        ++c->f_skipped >= GVUSB2_RESYNC_MAX) {
+        c->f_skipped = 0;
+        emit_frame(c);
+        start_frame(c);
+        return;
+    }
+
+    /* a field is missing: drop the frame, reuse its buffer */
+    c->pend.partial++;
+    c->asm_seq++;
+    start_frame(c);
 }
 
 void gvusb2_asm_packet(gvusb2_ctx *c, const uint8_t *buf, int len)
