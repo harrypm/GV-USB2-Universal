@@ -28,6 +28,7 @@
 static volatile sig_atomic_t g_stop = 0;
 static FILE *g_out = NULL;
 static uint64_t g_written = 0;
+static uint64_t g_want_frames = 0;   /* --frames: 0 = no limit */
 static int g_out_failed = 0;
 
 /* audio: a WAV file (sizes patched at the end) */
@@ -87,6 +88,9 @@ static void frame_cb(uint8_t *frame, size_t len, void *user)
     (void)user;
     if (!g_out || g_out_failed)
         return;
+    /* the limit is exact: the main loop only polls every 250 ms */
+    if (g_want_frames && g_written >= g_want_frames)
+        return;
     if (fwrite(frame, 1, len, g_out) != len) {
         fprintf(stderr, "gvusb2-capture: write failed — stopping\n");
         g_out_failed = 1;
@@ -94,6 +98,8 @@ static void frame_cb(uint8_t *frame, size_t len, void *user)
         return;
     }
     g_written++;
+    if (g_want_frames && g_written >= g_want_frames)
+        g_stop = 1;
 }
 
 static void usage(FILE *f)
@@ -201,7 +207,9 @@ int main(int argc, char **argv)
             else { fprintf(stderr, "bad --input '%s'\n", optarg); return 2; }
             break;
         case 'o': outpath = optarg; break;
-        case 'n': want_frames = atol(optarg); break;
+        case 'n': want_frames = atol(optarg);
+                  g_want_frames = want_frames > 0 ? (uint64_t)want_frames : 0;
+                  break;
         case 't': want_seconds = atol(optarg); break;
         case 1:  have_bright = 1;    bright = atoi(optarg); break;
         case 2:  have_contrast = 1;  contrast = atoi(optarg); break;
