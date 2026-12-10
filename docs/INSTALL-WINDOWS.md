@@ -157,6 +157,14 @@ Audio, and Input Mode UVC shows the device controls under the input preview.
 
 ### Picture controls and signal
 
+**Levels are calibrated** (2026-12-09): at the default controls (brightness 0, contrast
+100, hue 0, saturation 128) the stick delivers Rec. 601 levels - black 16, white 235,
+colour bars within 1-2 codes - on PAL, and on NTSC with its 7.5 IRE setup removed
+(black 16 = 7.5 IRE). The controls are trims around that; leave them at the defaults
+unless a tape needs it. Measurements: `dev-notes/levels/`. A brightness / contrast set
+before this calibration (to make up for it) now pushes the picture off: reset it
+(`uvc-reset` below).
+
 The input (Composite / S-Video), brightness, contrast (default 100), hue, saturation and
 sharpness are standard DirectShow
 video controls: VrecordQt6's UVC tab shows them under **Device controls** (from the build

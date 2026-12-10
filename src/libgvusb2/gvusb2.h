@@ -161,11 +161,14 @@ int gvusb2_bridge_reg_write_live(gvusb2_ctx *ctx, unsigned reg, unsigned val);
 int gvusb2_bridge_reg_read(gvusb2_ctx *ctx, unsigned reg, uint8_t *val);
 
 /*
- * Procamp controls (TW9910 registers), raw register values 0..255 (0..15
- * for sharpness). Defaults written by gvusb2_setup(): brightness 0x00,
- * contrast 100 (0x64 = luma gain 1.0; 0x80 clips 100% white, measured
- * 2026-12-08), saturation 128 (0x80 = unity), hue 0x00, sharpness 0.
- * Set any time after gvusb2_setup().
+ * Procamp controls: trims around the level calibration (2026-12-09).
+ * Brightness 128, contrast 100, saturation 128 and hue 128 give Rec. 601
+ * levels (black 16, white 235, colour bars within 1-2 codes) on PAL and on
+ * NTSC with 7.5 IRE setup (removed); each standard has its own calibrated
+ * registers and a standard change writes them with the same trims.
+ * Brightness / hue 0..255 (128 = none), contrast 0..255 (x 1/100 of the
+ * calibrated gain), saturation 0..255 (x 1/128), sharpness 0..15 (raw,
+ * default 0). Set any time after gvusb2_setup(); also while streaming.
  */
 int gvusb2_set_brightness(gvusb2_ctx *ctx, int v);
 int gvusb2_set_contrast(gvusb2_ctx *ctx, int v);

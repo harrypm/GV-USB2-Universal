@@ -73,6 +73,11 @@ struct gvusb2_ctx {
      * lets the decoder settle 700 ms after it, not after every start */
     uint64_t              decoder_cfg_ms;
     int                   tw_powered_down; /* stream stop powered it down */
+    /* the procamp as the application set it (gvusb2_set_brightness ...):
+     * trims around the standard's level calibration (core.c), written
+     * again with the new standard's calibration when the standard changes.
+     * 128 / 100 / 128 / 128 = calibrated (Rec. 601 levels) */
+    int                   pa_bright, pa_contrast, pa_sat, pa_hue;
 
     /* 'lock' guards: streaming, live_transfers, disconnected, stats,
      * and the delivery hand-off fields below */

@@ -58,7 +58,10 @@ static const struct tw_regval phase6[] = {
 };
 
 /* procamp defaults written by the kernel driver's
- * v4l2_ctrl_handler_setup() at probe */
+ * v4l2_ctrl_handler_setup() at probe. gvusb2_setup() then writes the
+ * standard's level calibration over brightness, contrast, saturation and
+ * CNTRL1 (core.c apply_levels, measured 2026-12-09: 0x64 / 0x80 / 0x00
+ * were 1-3% off on PAL and left NTSC's 7.5 IRE setup in the picture) */
 static const struct tw_regval procamp_defaults[] = {
     /* brightness 0 (kernel state: tw[10]=0; the old 0x80 overshot
      * and produced the green cast — A/B diff 2026-11-03) */

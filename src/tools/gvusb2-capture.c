@@ -118,11 +118,15 @@ static void usage(FILE *f)
 "  --audio-only              audio only: no video stream (-o ignored)\n"
 "  -n, --frames N            stop after N frames\n"
 "  -t, --seconds S           stop after S seconds\n"
-"  --brightness N            0..255, default 128 (device default)\n"
-"  --contrast N              0..255 = luma gain x 100, default 100 (unity)\n"
-"  --saturation N            0..255, default 128\n"
+"  --brightness N            0..255, default 128 (calibrated level)\n"
+"  --contrast N              0..255 = x 1/100 of the calibrated gain,\n"
+"                             default 100 (Rec. 601: black 16, white 235)\n"
+"  --saturation N            0..255, default 128 (calibrated)\n"
 "  --hue N                   0..255, default 128\n"
 "  --sharpness N             0..15, default 0\n"
+"  --tw REG=VAL              write a TW9910 register after setup (hex or\n"
+"                             decimal, repeatable; read back and printed) -\n"
+"                             for level calibration, e.g. --tw 0x0c=0xdc\n"
 "  --stats-interval S        stats line every S seconds (0 = off, default 5)\n"
 "  -h, --help                this help\n"
 "\n"
@@ -150,6 +154,7 @@ int main(int argc, char **argv)
         { "hue",            required_argument, NULL,  4  },
         { "sharpness",      required_argument, NULL,  5  },
         { "stats-interval", required_argument, NULL,  6  },
+        { "tw",             required_argument, NULL, 10  },
         { "audio",          required_argument, NULL, 'a' },
         { "audio-only",     no_argument,       NULL,  9  },
         { "help",           no_argument,       NULL, 'h' },
@@ -168,6 +173,9 @@ int main(int argc, char **argv)
     int have_bright = 0, have_contrast = 0, have_sat = 0, have_hue = 0,
         have_sharp = 0;
     int bright = 0, contrast = 0, sat = 0, hue = 0, sharp = 0;
+    /* --tw REG=VAL, applied after the procamp options */
+    unsigned tw_reg[32], tw_val[32];
+    int tw_count = 0;
     gvusb2_format vf;
     gvusb2_signal sig;
     size_t frame_size;
@@ -201,6 +209,21 @@ int main(int argc, char **argv)
         case 4:  have_hue = 1;       hue = atoi(optarg); break;
         case 5:  have_sharp = 1;     sharp = atoi(optarg); break;
         case 6:  stats_interval = atol(optarg); break;
+        case 10: {
+            char *eq = strchr(optarg, '=');
+            if (!eq || tw_count >= 32) {
+                fprintf(stderr, "bad --tw '%s' (REG=VAL)\n", optarg);
+                return 2;
+            }
+            tw_reg[tw_count] = (unsigned)strtoul(optarg, NULL, 0);
+            tw_val[tw_count] = (unsigned)strtoul(eq + 1, NULL, 0);
+            if (tw_reg[tw_count] > 0xff || tw_val[tw_count] > 0xff) {
+                fprintf(stderr, "bad --tw '%s' (0..0xff)\n", optarg);
+                return 2;
+            }
+            tw_count++;
+            break;
+        }
         case 'a': wavpath = optarg; break;
         case 9:  audio_only = 1; break;
         case 'h': usage(stdout); return 0;
@@ -248,6 +271,14 @@ int main(int argc, char **argv)
     if (have_sat)      gvusb2_set_saturation(ctx, sat);
     if (have_hue)      gvusb2_set_hue(ctx, hue);
     if (have_sharp)    gvusb2_set_sharpness(ctx, sharp);
+    for (int i = 0; i < tw_count; i++) {
+        uint8_t back = 0;
+        r = gvusb2_tw_reg_write(ctx, tw_reg[i], tw_val[i]);
+        if (!r)
+            r = gvusb2_tw_reg_read(ctx, tw_reg[i], &back);
+        fprintf(stderr, "gvusb2-capture: TW9910 0x%02x = 0x%02x -> read back 0x%02x%s\n",
+                tw_reg[i], tw_val[i], back, r ? " (I2C error)" : "");
+    }
 
     gvusb2_get_format(ctx, &vf);
     frame_size = (size_t)vf.width * (size_t)vf.height * 2;

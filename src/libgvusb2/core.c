@@ -224,6 +224,10 @@ int gvusb2_open(gvusb2_ctx **out)
     if (!c)
         return GVUSB2_ERR;
     c->video_if = c->video_alt = c->audio_if = c->audio_alt = -1;
+    c->pa_bright = 128;
+    c->pa_contrast = 100;
+    c->pa_sat = 128;
+    c->pa_hue = 128;
     pthread_mutex_init(&c->lock, NULL);
     pthread_mutex_init(&c->i2c_lock, NULL);
     pthread_cond_init(&c->cond, NULL);
@@ -398,6 +402,8 @@ static const struct {
     { 0x0114, 0xa4 }, { 0x0115, 0x05 },   /* H end   */
 };
 
+static int apply_levels(gvusb2_ctx *ctx);   /* the level calibration, below */
+
 int gvusb2_setup(gvusb2_ctx *ctx, gvusb2_standard std, gvusb2_input input)
 {
     size_t i;
@@ -449,6 +455,9 @@ int gvusb2_setup(gvusb2_ctx *ctx, gvusb2_standard std, gvusb2_input input)
     ctx->input = input;
     r = apply_standard(ctx, std);
     if (r) return r;
+    /* the standard's level calibration with the application's trims */
+    r = apply_levels(ctx);
+    if (r) return r;
     ctx->decoder_cfg_ms = gvusb2_now_ms();
     ctx->tw_powered_down = 0;   /* phase6 powered everything up */
 
@@ -466,6 +475,8 @@ int gvusb2_set_standard(gvusb2_ctx *ctx, gvusb2_standard std)
     if (r) return r;
 
     r = apply_standard(ctx, std);
+    if (r) return r;
+    r = apply_levels(ctx);   /* PAL and NTSC calibrate differently */
     if (r) return r;
     ctx->decoder_cfg_ms = gvusb2_now_ms();
     return GVUSB2_OK;
@@ -561,30 +572,92 @@ static int clampi(int v, int lo, int hi)
     return v;
 }
 
+/*
+ * Level calibration (2026-12-09, dev-notes/levels): the TW9910 register
+ * values that give Rec. 601 levels - black 16, white 235, EBU 75% / 100%
+ * bars within 1 code of luma and 1-2 codes of chroma - from a reference
+ * analog source (Blackmagic Intensity Pro 4K analog out, composite).
+ * Measured on this design's decoder at the old defaults (brightness 0,
+ * contrast 0x64, saturation 0x80, CNTRL1 0xcc as the chip resets):
+ *   PAL   black 15.4, white 231.5 (gain 0.987), chroma +1.9% U / +3.5% V
+ *   NTSC  black 33.9, white 236.5: the 7.5 IRE setup came through as
+ *         picture, gain 0.925; chroma -6.3% U / -4.4% V (the encoder's
+ *         0.925 setup scale)
+ * NTSC sets CNTRL1 SET7 (0x10: "black is 7.5 IRE above blanking"), which
+ * removes the setup as an offset; the contrast restores the gain. An NTSC
+ * source without setup (NTSC-J) would read 7.5 IRE dark with it.
+ * The application's procamp values are trims around this: brightness 128,
+ * contrast 100, saturation 128 and hue 128 give these registers.
+ */
+struct level_cal {
+    int bright;          /* added to the brightness register (signed) */
+    int contrast;        /* the contrast register at contrast 100 */
+    int sat_u, sat_v;    /* SAT_U / SAT_V at saturation 128 */
+    uint8_t cntrl1;      /* CNTRL1 (0x0c) */
+};
+static const struct level_cal cal_pal  = { 1, 101, 126, 124, 0xcc };
+static const struct level_cal cal_ntsc = { 1, 108, 137, 134, 0xdc };
+
+static const struct level_cal *level_cal_for(gvusb2_standard std)
+{
+    return std == GVUSB2_NTSC ? &cal_ntsc : &cal_pal;
+}
+
+static int write_brightness(gvusb2_ctx *ctx)
+{
+    const int s = clampi(ctx->pa_bright - 128 + level_cal_for(ctx->std)->bright, -128, 127);
+    return gvusb2_tw_write(ctx, 0x10, (uint8_t)(s & 0xff));
+}
+
+static int write_contrast(gvusb2_ctx *ctx)
+{
+    const int v = (ctx->pa_contrast * level_cal_for(ctx->std)->contrast + 50) / 100;
+    return gvusb2_tw_write(ctx, 0x11, (uint8_t)clampi(v, 0, 255));
+}
+
+static int write_saturation(gvusb2_ctx *ctx)
+{
+    const struct level_cal *k = level_cal_for(ctx->std);
+    int r = gvusb2_tw_write(ctx, 0x13, (uint8_t)clampi((ctx->pa_sat * k->sat_u + 64) / 128, 0, 255));
+    if (r) return r;
+    return gvusb2_tw_write(ctx, 0x14, (uint8_t)clampi((ctx->pa_sat * k->sat_v + 64) / 128, 0, 255));
+}
+
+/* the standard's calibration with the application's trims (setup and
+ * every standard change, also a running capture switching PAL / NTSC) */
+static int apply_levels(gvusb2_ctx *ctx)
+{
+    int r = gvusb2_tw_write(ctx, 0x0c, level_cal_for(ctx->std)->cntrl1);
+    if (r) return r;
+    r = write_brightness(ctx);
+    if (r) return r;
+    r = write_contrast(ctx);
+    if (r) return r;
+    return write_saturation(ctx);
+}
+
 int gvusb2_set_brightness(gvusb2_ctx *ctx, int v)
 {
-    v = clampi(v, 0, 255);
-    return gvusb2_tw_write(ctx, 0x10, (uint8_t)((v + 0x80) & 0xff));
+    ctx->pa_bright = clampi(v, 0, 255);
+    return write_brightness(ctx);
 }
 
 int gvusb2_set_contrast(gvusb2_ctx *ctx, int v)
 {
-    return gvusb2_tw_write(ctx, 0x11, (uint8_t)clampi(v, 0, 255));
+    ctx->pa_contrast = clampi(v, 0, 255);
+    return write_contrast(ctx);
 }
 
 int gvusb2_set_saturation(gvusb2_ctx *ctx, int v)
 {
-    int r;
-    v = clampi(v, 0, 255);
-    r = gvusb2_tw_write(ctx, 0x13, (uint8_t)v);
-    if (r) return r;
-    return gvusb2_tw_write(ctx, 0x14, (uint8_t)v);
+    ctx->pa_sat = clampi(v, 0, 255);
+    return write_saturation(ctx);
 }
 
 int gvusb2_set_hue(gvusb2_ctx *ctx, int v)
 {
-    v = clampi(v, 0, 255);
-    return gvusb2_tw_write(ctx, 0x15, (uint8_t)((v + 0x80) & 0xff));
+    ctx->pa_hue = clampi(v, 0, 255);
+    return gvusb2_tw_write(ctx, 0x15, (uint8_t)((ctx->pa_hue + 0x80) & 0xff));
 }
 
 int gvusb2_set_sharpness(gvusb2_ctx *ctx, int v)

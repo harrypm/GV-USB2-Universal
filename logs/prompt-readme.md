@@ -1145,3 +1145,73 @@ files: I/O error"):
   logs added with `git add -f` (*.log is ignored). dev-notes/vrecord-uvc-preview-follow.patch
   removed (superseded by vrecord 62c53de).
 - Not done: Linux build of the libgvusb2 changes; vrecord Linux/macOS compile (CI on push).
+
+### Follow-up — "make a scopes tab ... Device Controls and Scopes are 2 tabs ... copy the
+### MISRC GUI / TBC-Tools scopes ... mini selection ... popped out ... grouped together" (08:35 – 09:20)
+- harrypm corrected me twice: I first showed OLD doc screenshots committed in the repos
+  (tbc-tools docs/Tools/assets ld-analyse-era images, MISRC asset from dev-6d31f96) -
+  "where are you pulling this bad old data from? I said misrc gui and tbc-tools";
+  then: "MISRC GUI uses an altered version of the base ones on tbc-tools already QT6".
+  Rule: read the CURRENT code (git show origin/main:... after a fetch), never doc images.
+- Sources: tbc-tools origin/main c439552f (tbc-analyse waveformmonitorwidget/dialog,
+  vectorscopedialog Basic page, tbcsource renderRgbParadeScopeImage), MISRC GUI
+  origin/main 7de8e42 (parade options RGB/R/G/B/W, Area, 8/10-bit; panel picker,
+  pop-outs) + quad-panel-layout e72aad1 (Quad grouping).
+- harrypm's choices (AskUserQuestion): Waveform monitor + Vectorscope + RGB parade (no line
+  scope); native YUV feed; group window MISRC Quad style; copy the code (GPL-3.0-or-later,
+  VrecordQt6 becomes GPL when distributed - harrypm's call).
+- vrecord (C:\Users\user\vrecord, uncommitted): qt6/src/scopes/ - copied verbatim:
+  amplitude_conversion.h, cvbs_signal_constants.h, theme_color_tokens.h; shim
+  tbcmetadata.h (VideoSystem enum + VideoParameters subset); ported: WaveformScope.cpp,
+  VectorScope.cpp (graticule helpers verbatim; trace written straight into the buffer),
+  RgbParade.cpp (fixed-point, LUTs); ScopeFeed (TCP 127.0.0.1 listener thread, always
+  drains), ScopeHub (render thread, coalesces), ScopeWidgets (ScopeView, ScopeSlot with
+  picker + MISRC-style dropdowns, ScopeSlotHost pop-out with "Popped out - click to
+  return", ScopeWindow F11, ScopeGroupWindow Single/Split/Quad, ScopeDock = Scopes tab).
+  MainWindow: under-preview QTabWidget "Device Controls" (UVC only) | "Scopes"; Scopes on
+  toggle restarts the preview; saved pop-outs/group window restored at start. Backend:
+  scopeFeedArguments (SD -> 720x576 padded, real lines reported via scopeSourceChanged;
+  HD halved), UVC + DeckLink attempts with a scope-less fallback; DeckLink captures
+  yuv422p10 when scopes on. CLI: scopes SECONDS (frames, Y/Cb/Cr ranges, 3 PNGs),
+  scope-settings NAME=VALUE (parity). Self-test: scopes check (75% bars on targets
+  worst 1.17 px/1024, 75% white 75.00 IRE, NTSC black 7.50 IRE). Screenshots: Scopes tab
+  + 08-scopes (group Quad), user scope settings restored after. CLI.md updated.
+- Bug found by hardware test: scope raster from the learned raster (NTSC) while the source
+  was PAL -> PAL squeezed to 480 lines and read as NTSC. Fixed: SD fed as 720x576 with the
+  real lines at the top + real size from ffmpeg's stream line / live switch.
+- Hardware (Intensity bars -> GV-USB2, dev package): PAL 78 frames/8 s, 720x576 625;
+  live switch run 359 frames/32 s through 3 switches, 0 restarts, ends 720x480 525; scope
+  images checked (bars on targets, NTSC I/Q graticule, 108 IRE super-white visible).
+- CPU: 10-bit feed +10 % core ffmpeg / +5 % vrecord -> switched to the capture's own depth
+  (8-bit UVC): ffmpeg within noise, vrecord +1-1.5 % core. Render (render thread, only
+  visible scopes): WFM 3-4 ms, vectorscope 5 ms, parade 2.8 ms (was 18.8) at panel size;
+  full screen 18.5 / 6.7 / 11.4 ms.
+- Not tested: the DeckLink preview with scopes on (10-bit capture path) - the Intensity was
+  busy playing the test bars; the live GUI (pop-out, group window, F11) - harrypm to check.
+
+### Follow-up — "mini down arrows in boxes, git rid, and the wavefrom calibration needs
+### some work for the scopes" (2026-12-09 09:25 – 2026-12-10 00:45)
+- Arrows: QToolButton menu indicators on the scope dropdowns hidden (ScopeSlot style
+  sheet). Rebuilt (closed harrypm's dev window 53200 for it).
+- Calibration: asked; harrypm: "The visualisation", then (after my data) "Driver outputs
+  16-235". MY ERROR on the way: I reported "full-range output at the default controls" -
+  the controls were NOT default: harrypm had set brightness -15 / contrast 117 / hue 1
+  in the dev window at 08:24-08:25 (HKCU GV-USB2-Universal\Controls, and vrecord's own
+  copy HKCU vrecord\vrecord-qt6\uvc-controls\GV-USB2 4096/4097/4098, which vrecord writes
+  back when the device is chosen). Corrected to harrypm in the reply. Both backed up
+  (scratchpad\calib\*.reg) and reset to 0 / 100 / 0.
+- Measured (dev-notes/levels: calib.sh, calib-tool.sh, calib.py, results/): at the real
+  defaults PAL was 1-3 % off (black 15.4, white 231.5, chroma +2-3.5 %); NTSC kept the
+  Intensity's 7.5 IRE setup (black 33.9, gain 0.925, chroma -5 %). TW9910 CNTRL1 0x0c =
+  0xcc (SET7 off). SET7 removes the setup as an offset only. Final registers: PAL bright
+  +1 / contrast 101 / SAT_U 126 / SAT_V 124 / CNTRL1 0xcc; NTSC +1 / 108 / 137 / 134 /
+  0xdc. libgvusb2: level_cal per standard, setters keep pa_* and write trims around it,
+  apply_levels in gvusb2_setup + gvusb2_set_standard (live switch too). Through
+  DirectShow at default controls: PAL black 16.5 white 234.7, NTSC 16.1 / 235.4, bars
+  within ~1 code luma / 1-2 chroma. NTSC WFM after a live switch: white on 100, black on
+  7.5 IRE. gvusb2-capture: --tw REG=VAL. Driver installed.
+- Found: ffmpeg-ma patch 0102 lost a format change on the very first samples (-fflags
+  nobuffer drops probing packets; the stalled vrecord run at 00:32: 0 frames). Fixed:
+  every video packet after a change carries the size; repro with vrecord's exact command
+  + a TCP drain (ab/drain.py): 0.6 s / 0.9 s / 4 s switches all 300 pane + 150 scope
+  frames. 0102 regenerated (applies to the originals); dev package avdevice updated.

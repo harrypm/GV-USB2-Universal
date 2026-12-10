@@ -104,6 +104,17 @@ master as of 2026-12-08; worth sending upstream.
 - Time-based waits, and no sub-millisecond sleeps on Windows (`Sleep(1)` can last
   15.6 ms).
 - **Contrast default 0x64** (was 0x80, see §9).
+- **Level calibration** (2026-12-09, `dev-notes/levels/`): per standard, the TW9910
+  registers that give Rec. 601 levels from a reference analog source (Intensity Pro 4K):
+  PAL brightness +1, contrast 101, SAT_U 126, SAT_V 124; NTSC CNTRL1 0xdc (`SET7`,
+  7.5 IRE setup removed), brightness +1, contrast 108, SAT_U 137, SAT_V 134. Before it,
+  0x00 / 0x64 / 0x80 read PAL 1-3 % off and NTSC with its setup in the picture (black at
+  code 34, gain 0.925, chroma -5 %). After: black 16 / white 235 within 0.5 code on both,
+  bars within ~1 code of luma and 1-2 of chroma. The procamp setters keep the
+  application's value (`pa_bright` ...) and write it as a trim around the current
+  standard's calibration; `gvusb2_setup` and `gvusb2_set_standard` (also the live
+  PAL/NTSC switch) apply it, so 128 / 100 / 128 means calibrated for either standard.
+  `gvusb2-capture --tw REG=VAL` writes a raw decoder register for such measurements.
 
 ## 5. The DirectShow filters (src/windows/dshow)
 
