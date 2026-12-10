@@ -1353,3 +1353,11 @@ without opening the stick from the panel (one owner at a time).
   status PID. Self-test 31 PASS / 0 FAIL (new: the panel on a test folder). CLI: a second
   VrecordQt6 set brightness=200 during another's preview -> the capture logged it; a
   recording through the script showed its signal in another instance's panel.
+
+### "looks good commit and push fixes" (2026-12-10)
+- macos-port: c25b84d (libgvusb2: gvusb2_count_devices, macOS busy error), 0004ffb
+  (gvusb2-capture: --mkv, --list / --detect, shared controls), 2fa7e02 (docs, log);
+  pushed to GitHub origin, then this entry.
+- vrecord (harrypm/vrecord): branch qt6-macos-gvusb2-direct, d1723c8 (Qt6/macOS: the
+  GV-USB2 direct, with its device controls), pushed. gvusb2-capture is not vendored
+  into vrecord's packages yet (bin/ symlink for local tests only).
