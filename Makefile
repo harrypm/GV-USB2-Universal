@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
 #
-# GV-USB2-Universal — Linux build (libgvusb2 + tools)
+# GV-USB2-Universal — Linux and macOS build (libgvusb2 + tools)
 #
 # Dependencies: libusb-1.0-dev (pkg-config libusb-1.0), C11 compiler.
+# macOS: brew install libusb pkgconf. The V4L2 tools (webcam, tune) and the
+# kernel-driver helper (kattach) are Linux-only and not built there; the
+# macOS camera is src/macos (docs/INSTALL-MACOS.md).
 #
 #   make            build libgvusb2.a and all tools
 #   make check      build and run the offline tests (no device needed)
@@ -19,6 +22,13 @@ override CFLAGS += -std=c11 -Wall -Wextra -D_GNU_SOURCE -Isrc/libgvusb2
 override CFLAGS += $(shell $(PKGCONF) --cflags libusb-1.0)
 DEPFLAGS = -MMD -MP
 LDLIBS   = $(shell $(PKGCONF) --libs libusb-1.0) -lpthread -lm
+
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
+# Homebrew's pkg-config include path ends in .../libusb-1.0, and the sources
+# include <libusb-1.0/libusb.h>: add the directory above it.
+override CFLAGS += -I$(shell $(PKGCONF) --variable=includedir libusb-1.0)
+endif
 
 LIB_SRCS = src/libgvusb2/core.c src/libgvusb2/reg.c src/libgvusb2/i2c.c \
            src/libgvusb2/stk1150.c src/libgvusb2/tw9910.c \
@@ -37,6 +47,12 @@ TOOLS += gvusb2-tune gvusb2-mux-scan gvusb2-sdt-scan gvusb2-sdt-watch \
 TOOL_OBJS = $(TOOLS:%=src/tools/%.o)
 
 TESTS     = tests/test-assembler tests/test-webcam-shared
+
+ifeq ($(UNAME_S),Darwin)
+TOOLS := $(filter-out gvusb2-webcam gvusb2-webcam-kernel gvusb2-tune gvusb2-kattach,$(TOOLS))
+TESTS := $(filter-out tests/test-webcam-shared,$(TESTS))
+endif
+
 TEST_OBJS = $(TESTS:=.o)
 
 DEPS      = $(LIB_OBJS:.o=.d) $(TOOL_OBJS:.o=.d) $(TEST_OBJS:.o=.d)

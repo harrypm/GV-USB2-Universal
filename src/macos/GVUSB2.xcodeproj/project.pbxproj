@@ -1,0 +1,1005 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		03E1891990BEEEA5BFD46D62 /* GVSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 545D91D4D4C143F61563C839 /* GVSettings.swift */; };
+		048E29AFA9349FEF9EB2F5BE /* gvusb2.h in CopyFiles */ = {isa = PBXBuildFile; fileRef = 74FD24A7546CB428D39938D8 /* gvusb2.h */; };
+		04CFE1072926C9E001BF52D6 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7813D829CB5CBF57DB85451D /* Security.framework */; };
+		0860EADF7324F37A67DF258D /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 754D9172A6B82F110ABAF8D3 /* AVFoundation.framework */; };
+		09D15264FAD275B1CE2398AA /* CoreMediaIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA2DD612881F6E7BD7F91122 /* CoreMediaIO.framework */; };
+		0D9A3212816C81D2C248A68D /* GVDeviceSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 944DA01D6B70DDD304E0E986 /* GVDeviceSource.swift */; };
+		161B9D7301B3AD013F9920C1 /* GVStreamSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 590833880DBD67F1BCE3F791 /* GVStreamSource.swift */; };
+		1AFAB1A98F6112F197D26D45 /* GVCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BFE40F3CB25EA209BB24180 /* GVCapture.swift */; };
+		1B5F7114DF0B82BB5BCFC456 /* tw9910.c in Sources */ = {isa = PBXBuildFile; fileRef = FB2175129BDD38D0A4C60289 /* tw9910.c */; };
+		22183057BDF7F9CD5B91179F /* CameraSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 476A6358B71E83AA6F62CF8E /* CameraSettings.swift */; };
+		27BCAA01B089BB77F3D57E18 /* internal.h in CopyFiles */ = {isa = PBXBuildFile; fileRef = 354908DF2F98EC341D4ECAC9 /* internal.h */; };
+		28BC69FC5ACB61CBDFA1CE77 /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4C70DEF57AD662DE147533F3 /* IOKit.framework */; };
+		398F8281845D88F410979DF1 /* GVProviderSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEDA002ABE2856C9B7C9D52 /* GVProviderSource.swift */; };
+		3998576BE54303C18D8A8CF8 /* assemble.c in Sources */ = {isa = PBXBuildFile; fileRef = F72E64D68C8C0A7CB98B02E3 /* assemble.c */; };
+		40C80967ED6E1FA29103A96E /* CoreMediaIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA2DD612881F6E7BD7F91122 /* CoreMediaIO.framework */; };
+		44A4CD5B93CB48F6DE2075C8 /* GVCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BFE40F3CB25EA209BB24180 /* GVCapture.swift */; };
+		4500DAE534B085564486E1DB /* stream.c in Sources */ = {isa = PBXBuildFile; fileRef = EDC28FF88005A5717BC94A79 /* stream.c */; };
+		4723F2AF47B6C2249EE74672 /* libgvusb2.a in Frameworks */ = {isa = PBXBuildFile; fileRef = DAA6E7062B85C3295118B7FB /* libgvusb2.a */; };
+		4BCD5C6D0ECB405CA2849A4A /* GVLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CB687C37BCCF13DE5DC2D20 /* GVLog.swift */; };
+		4C12F89D7E332BF078CB8D30 /* GVLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CB687C37BCCF13DE5DC2D20 /* GVLog.swift */; };
+		4D65B44D2BA6A0C920017CC0 /* GVVideoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D54DC88C397EA50244D26CA /* GVVideoMode.swift */; };
+		4E6E13083A0A80C7C7711258 /* i2c.c in Sources */ = {isa = PBXBuildFile; fileRef = FE1F9E1E53B186794C86C2D4 /* i2c.c */; };
+		5E315A8085EA83FF080F7C54 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7813D829CB5CBF57DB85451D /* Security.framework */; };
+		5E4CB8D6EE08F513681A5CAC /* GVCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BFE40F3CB25EA209BB24180 /* GVCapture.swift */; };
+		621D7BBC108000ED23B41FB9 /* GVUSB2App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FA814F59031FB3AD9395FDD /* GVUSB2App.swift */; };
+		63ED1AB5E7D9CAE8914CEC9F /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4C70DEF57AD662DE147533F3 /* IOKit.framework */; };
+		76190D6E9D17FA56BD0C3052 /* GVPresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6B9326043E108D7A241DF53 /* GVPresence.swift */; };
+		789A66D0131D126903301B15 /* GVProperty.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33FF7DDDAE4B493E2AC09E4E /* GVProperty.swift */; };
+		7C93E6378C32A7C79B3EA6D2 /* ExtensionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A79D3810BEB5C7E9C50397 /* ExtensionManager.swift */; };
+		7D549AC9189C13E86E3F5DA1 /* reg.c in Sources */ = {isa = PBXBuildFile; fileRef = A46D8FF9E1DF8284143D9CC2 /* reg.c */; };
+		8EABCDA651ED3FA085453A34 /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4C70DEF57AD662DE147533F3 /* IOKit.framework */; };
+		8FA0F0719D675B0A9D85F9CE /* GVProviderSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEDA002ABE2856C9B7C9D52 /* GVProviderSource.swift */; };
+		906D6A852D71CA99BC99BF92 /* GVProperty.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33FF7DDDAE4B493E2AC09E4E /* GVProperty.swift */; };
+		95F76227A94D4590656C1FDF /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2CAB0EDA3B5404D869C97A9 /* main.swift */; };
+		97569EF2278D394851CF355C /* audio.c in Sources */ = {isa = PBXBuildFile; fileRef = 917E3DF02E9436FEDDBA5310 /* audio.c */; };
+		9D823BE5123090C4BF6CE40B /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7813D829CB5CBF57DB85451D /* Security.framework */; };
+		A57D64FEE532A8C76358A8C4 /* GVFrameClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = B815EF87277A0A3DC9E04B14 /* GVFrameClock.swift */; };
+		A7B97B1D9893B34E9600941A /* deliver.c in Sources */ = {isa = PBXBuildFile; fileRef = D569BA9CAFCB83D895EDEBE1 /* deliver.c */; };
+		A7BB4E10D419726016031905 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4E3A7B27DAB22F0237E021E /* main.swift */; };
+		B8410D5E09FDA591C7856595 /* libgvusb2.a in Frameworks */ = {isa = PBXBuildFile; fileRef = DAA6E7062B85C3295118B7FB /* libgvusb2.a */; };
+		BB23A91E21BBD89EBFFE7E67 /* GVFrameClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = B815EF87277A0A3DC9E04B14 /* GVFrameClock.swift */; };
+		BC15385F3E58A57095432DB0 /* CoreMediaIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA2DD612881F6E7BD7F91122 /* CoreMediaIO.framework */; };
+		C4955F500F323E21AAC51958 /* GVVideoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D54DC88C397EA50244D26CA /* GVVideoMode.swift */; };
+		CCEE901E4A743934E2C1D61D /* core.c in Sources */ = {isa = PBXBuildFile; fileRef = BD57995EFC6AF731E265CE5D /* core.c */; };
+		D085EC4113413D965877C1A8 /* GVFrameClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = B815EF87277A0A3DC9E04B14 /* GVFrameClock.swift */; };
+		D0A5D9930C868A45CA4F25C8 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97FD7F6666758F6021124C2D /* main.swift */; };
+		D46D773288CAB453CEC22396 /* GVPresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6B9326043E108D7A241DF53 /* GVPresence.swift */; };
+		D4846DDF812AF75031905DD3 /* stk1150.c in Sources */ = {isa = PBXBuildFile; fileRef = 4A47EBB7ADB7C4C06BB8B309 /* stk1150.c */; };
+		D5874D03D1AB83B5C32B95CE /* SystemExtensions.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4E91437BCCA231309B5C0610 /* SystemExtensions.framework */; };
+		D82A7B7B3071783353A11616 /* libgvusb2.a in Frameworks */ = {isa = PBXBuildFile; fileRef = DAA6E7062B85C3295118B7FB /* libgvusb2.a */; };
+		D90EBB6E2911AA3A53A7E0C8 /* CameraPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = C37783D0CA6ED7EB7AF9E992 /* CameraPreview.swift */; };
+		E6554999A188FB4D60E6CD4B /* GVDeviceSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 944DA01D6B70DDD304E0E986 /* GVDeviceSource.swift */; };
+		EA1BD2598F1C38E841F7AB4E /* GVLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CB687C37BCCF13DE5DC2D20 /* GVLog.swift */; };
+		ED55BA1FCA9BC3741880B803 /* GVStreamSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 590833880DBD67F1BCE3F791 /* GVStreamSource.swift */; };
+		ED788AAA436582F960107EDC /* GVProperty.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33FF7DDDAE4B493E2AC09E4E /* GVProperty.swift */; };
+		F4E72DEC76EE0B00486E8790 /* GVProperty.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33FF7DDDAE4B493E2AC09E4E /* GVProperty.swift */; };
+		F611B794E7951F9C85C4010A /* GVSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 545D91D4D4C143F61563C839 /* GVSettings.swift */; };
+		F8FC2530C59A02A7998527C0 /* GVUSB2Camera.systemextension in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = 9811CC29CFFA49065A385193 /* GVUSB2Camera.systemextension */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		FD4E0D514DF4E4C30399777C /* GVVideoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D54DC88C397EA50244D26CA /* GVVideoMode.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		851E89F1E220C1A6AA489816 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2FEC9E156D7D12C34F82564D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 83B9C18640629C20278CA062;
+			remoteInfo = gvusb2;
+		};
+		9610B12307AA9D4DA201DA01 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2FEC9E156D7D12C34F82564D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 83B9C18640629C20278CA062;
+			remoteInfo = gvusb2;
+		};
+		A04018B2FDD43FAD3DFF43AD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2FEC9E156D7D12C34F82564D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D47223C0763DF07C12FE86AC;
+			remoteInfo = GVUSB2Camera;
+		};
+		C2706AB219557FAB4017DC0B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2FEC9E156D7D12C34F82564D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 83B9C18640629C20278CA062;
+			remoteInfo = gvusb2;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		4E0161A2A57417E066B983F2 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "include/$(PRODUCT_NAME)";
+			dstSubfolderSpec = 16;
+			files = (
+				048E29AFA9349FEF9EB2F5BE /* gvusb2.h in CopyFiles */,
+				27BCAA01B089BB77F3D57E18 /* internal.h in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A92A65946739B9DAA24983EB /* Embed System Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(SYSTEM_EXTENSIONS_FOLDER_PATH)";
+			dstSubfolderSpec = 16;
+			files = (
+				F8FC2530C59A02A7998527C0 /* GVUSB2Camera.systemextension in Embed System Extensions */,
+			);
+			name = "Embed System Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		19C8634ACE003EA8ECFC77C2 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		27E7741BD94EA93C5E0C295F /* GV-USB2.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "GV-USB2.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		2D54DC88C397EA50244D26CA /* GVVideoMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GVVideoMode.swift; sourceTree = "<group>"; };
+		33FF7DDDAE4B493E2AC09E4E /* GVProperty.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GVProperty.swift; sourceTree = "<group>"; };
+		354908DF2F98EC341D4ECAC9 /* internal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = internal.h; sourceTree = "<group>"; };
+		3CB687C37BCCF13DE5DC2D20 /* GVLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GVLog.swift; sourceTree = "<group>"; };
+		476A6358B71E83AA6F62CF8E /* CameraSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraSettings.swift; sourceTree = "<group>"; };
+		4A4141ACB086673999EDC7AE /* GV-USB2.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "GV-USB2.entitlements"; sourceTree = "<group>"; };
+		4A47EBB7ADB7C4C06BB8B309 /* stk1150.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = stk1150.c; sourceTree = "<group>"; };
+		4C70DEF57AD662DE147533F3 /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = System/Library/Frameworks/IOKit.framework; sourceTree = SDKROOT; };
+		4E91437BCCA231309B5C0610 /* SystemExtensions.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SystemExtensions.framework; path = System/Library/Frameworks/SystemExtensions.framework; sourceTree = SDKROOT; };
+		545D91D4D4C143F61563C839 /* GVSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GVSettings.swift; sourceTree = "<group>"; };
+		590833880DBD67F1BCE3F791 /* GVStreamSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GVStreamSource.swift; sourceTree = "<group>"; };
+		5FA814F59031FB3AD9395FDD /* GVUSB2App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GVUSB2App.swift; sourceTree = "<group>"; };
+		74FD24A7546CB428D39938D8 /* gvusb2.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = gvusb2.h; sourceTree = "<group>"; };
+		754D9172A6B82F110ABAF8D3 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		7813D829CB5CBF57DB85451D /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		8339659E85D07026A7E156E9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		840D7C2BC772ECECC2C6C723 /* GVUSB2Camera.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GVUSB2Camera.entitlements; sourceTree = "<group>"; };
+		8AEBDAD180B1A4ED60AF550B /* gvusb2-cmio-harness */ = {isa = PBXFileReference; includeInIndex = 0; path = "gvusb2-cmio-harness"; sourceTree = BUILT_PRODUCTS_DIR; };
+		8BFE40F3CB25EA209BB24180 /* GVCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GVCapture.swift; sourceTree = "<group>"; };
+		917E3DF02E9436FEDDBA5310 /* audio.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = audio.c; sourceTree = "<group>"; };
+		944DA01D6B70DDD304E0E986 /* GVDeviceSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GVDeviceSource.swift; sourceTree = "<group>"; };
+		97AC687EED765123CCC5B3F5 /* gvusb2-cmio-selftest */ = {isa = PBXFileReference; includeInIndex = 0; path = "gvusb2-cmio-selftest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		97FD7F6666758F6021124C2D /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		9811CC29CFFA49065A385193 /* GVUSB2Camera.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = GVUSB2Camera.systemextension; sourceTree = BUILT_PRODUCTS_DIR; };
+		A46D8FF9E1DF8284143D9CC2 /* reg.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = reg.c; sourceTree = "<group>"; };
+		AA2DD612881F6E7BD7F91122 /* CoreMediaIO.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMediaIO.framework; path = System/Library/Frameworks/CoreMediaIO.framework; sourceTree = SDKROOT; };
+		B6B9326043E108D7A241DF53 /* GVPresence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GVPresence.swift; sourceTree = "<group>"; };
+		B815EF87277A0A3DC9E04B14 /* GVFrameClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GVFrameClock.swift; sourceTree = "<group>"; };
+		BD57995EFC6AF731E265CE5D /* core.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = core.c; sourceTree = "<group>"; };
+		BEEDA002ABE2856C9B7C9D52 /* GVProviderSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GVProviderSource.swift; sourceTree = "<group>"; };
+		C37783D0CA6ED7EB7AF9E992 /* CameraPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPreview.swift; sourceTree = "<group>"; };
+		D1560FD9EF5BEFE86B242091 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		D1A79D3810BEB5C7E9C50397 /* ExtensionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionManager.swift; sourceTree = "<group>"; };
+		D1EDFD23623223F11C4912F3 /* GVUSB2-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "GVUSB2-Bridging-Header.h"; sourceTree = "<group>"; };
+		D569BA9CAFCB83D895EDEBE1 /* deliver.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = deliver.c; sourceTree = "<group>"; };
+		DAA6E7062B85C3295118B7FB /* libgvusb2.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libgvusb2.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		EDC28FF88005A5717BC94A79 /* stream.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = stream.c; sourceTree = "<group>"; };
+		F2CAB0EDA3B5404D869C97A9 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		F4E3A7B27DAB22F0237E021E /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		F72E64D68C8C0A7CB98B02E3 /* assemble.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = assemble.c; sourceTree = "<group>"; };
+		FB2175129BDD38D0A4C60289 /* tw9910.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = tw9910.c; sourceTree = "<group>"; };
+		FE1F9E1E53B186794C86C2D4 /* i2c.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = i2c.c; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		16A45CB3FF9C20782A892F74 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B8410D5E09FDA591C7856595 /* libgvusb2.a in Frameworks */,
+				8EABCDA651ED3FA085453A34 /* IOKit.framework in Frameworks */,
+				9D823BE5123090C4BF6CE40B /* Security.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		78221EB0C0B25705BA466FD9 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D82A7B7B3071783353A11616 /* libgvusb2.a in Frameworks */,
+				09D15264FAD275B1CE2398AA /* CoreMediaIO.framework in Frameworks */,
+				28BC69FC5ACB61CBDFA1CE77 /* IOKit.framework in Frameworks */,
+				5E315A8085EA83FF080F7C54 /* Security.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A329C679FB45DC926AB9B925 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4723F2AF47B6C2249EE74672 /* libgvusb2.a in Frameworks */,
+				40C80967ED6E1FA29103A96E /* CoreMediaIO.framework in Frameworks */,
+				63ED1AB5E7D9CAE8914CEC9F /* IOKit.framework in Frameworks */,
+				04CFE1072926C9E001BF52D6 /* Security.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C5010E593CB59D551871EC73 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BC15385F3E58A57095432DB0 /* CoreMediaIO.framework in Frameworks */,
+				D5874D03D1AB83B5C32B95CE /* SystemExtensions.framework in Frameworks */,
+				0860EADF7324F37A67DF258D /* AVFoundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		14BDB8B2F560FE2BE0173D4A = {
+			isa = PBXGroup;
+			children = (
+				4C1A758A5D281262797D4C69 /* App */,
+				F2A3BC721A1AE020FA940522 /* Config */,
+				33AE6FE41B899F92121B948A /* Extension */,
+				5C6A3A55192AE8774D581BEF /* Harness */,
+				A11478B857D153ECE9FB782D /* SelfTest */,
+				86538EEDD140E6EF09D714DC /* Shared */,
+				5BC348EB68DB0181825BBB31 /* src */,
+				B1BD488C2BD24A265D9CCC32 /* Frameworks */,
+				8B58163E264A109DF0D21C40 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		33AE6FE41B899F92121B948A /* Extension */ = {
+			isa = PBXGroup;
+			children = (
+				8BFE40F3CB25EA209BB24180 /* GVCapture.swift */,
+				944DA01D6B70DDD304E0E986 /* GVDeviceSource.swift */,
+				B815EF87277A0A3DC9E04B14 /* GVFrameClock.swift */,
+				3CB687C37BCCF13DE5DC2D20 /* GVLog.swift */,
+				B6B9326043E108D7A241DF53 /* GVPresence.swift */,
+				BEEDA002ABE2856C9B7C9D52 /* GVProviderSource.swift */,
+				545D91D4D4C143F61563C839 /* GVSettings.swift */,
+				590833880DBD67F1BCE3F791 /* GVStreamSource.swift */,
+				D1EDFD23623223F11C4912F3 /* GVUSB2-Bridging-Header.h */,
+				840D7C2BC772ECECC2C6C723 /* GVUSB2Camera.entitlements */,
+				2D54DC88C397EA50244D26CA /* GVVideoMode.swift */,
+				8339659E85D07026A7E156E9 /* Info.plist */,
+				F4E3A7B27DAB22F0237E021E /* main.swift */,
+			);
+			path = Extension;
+			sourceTree = "<group>";
+		};
+		4C1A758A5D281262797D4C69 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				C37783D0CA6ED7EB7AF9E992 /* CameraPreview.swift */,
+				476A6358B71E83AA6F62CF8E /* CameraSettings.swift */,
+				D1A79D3810BEB5C7E9C50397 /* ExtensionManager.swift */,
+				4A4141ACB086673999EDC7AE /* GV-USB2.entitlements */,
+				5FA814F59031FB3AD9395FDD /* GVUSB2App.swift */,
+				D1560FD9EF5BEFE86B242091 /* Info.plist */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		5BC348EB68DB0181825BBB31 /* src */ = {
+			isa = PBXGroup;
+			children = (
+				9F6AD70303205A286C641084 /* libgvusb2 */,
+			);
+			name = src;
+			path = ..;
+			sourceTree = "<group>";
+		};
+		5C6A3A55192AE8774D581BEF /* Harness */ = {
+			isa = PBXGroup;
+			children = (
+				97FD7F6666758F6021124C2D /* main.swift */,
+			);
+			path = Harness;
+			sourceTree = "<group>";
+		};
+		86538EEDD140E6EF09D714DC /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				33FF7DDDAE4B493E2AC09E4E /* GVProperty.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		8B58163E264A109DF0D21C40 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				27E7741BD94EA93C5E0C295F /* GV-USB2.app */,
+				8AEBDAD180B1A4ED60AF550B /* gvusb2-cmio-harness */,
+				97AC687EED765123CCC5B3F5 /* gvusb2-cmio-selftest */,
+				9811CC29CFFA49065A385193 /* GVUSB2Camera.systemextension */,
+				DAA6E7062B85C3295118B7FB /* libgvusb2.a */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		9F6AD70303205A286C641084 /* libgvusb2 */ = {
+			isa = PBXGroup;
+			children = (
+				F72E64D68C8C0A7CB98B02E3 /* assemble.c */,
+				917E3DF02E9436FEDDBA5310 /* audio.c */,
+				BD57995EFC6AF731E265CE5D /* core.c */,
+				D569BA9CAFCB83D895EDEBE1 /* deliver.c */,
+				74FD24A7546CB428D39938D8 /* gvusb2.h */,
+				FE1F9E1E53B186794C86C2D4 /* i2c.c */,
+				354908DF2F98EC341D4ECAC9 /* internal.h */,
+				A46D8FF9E1DF8284143D9CC2 /* reg.c */,
+				4A47EBB7ADB7C4C06BB8B309 /* stk1150.c */,
+				EDC28FF88005A5717BC94A79 /* stream.c */,
+				FB2175129BDD38D0A4C60289 /* tw9910.c */,
+			);
+			path = libgvusb2;
+			sourceTree = "<group>";
+		};
+		A11478B857D153ECE9FB782D /* SelfTest */ = {
+			isa = PBXGroup;
+			children = (
+				F2CAB0EDA3B5404D869C97A9 /* main.swift */,
+			);
+			path = SelfTest;
+			sourceTree = "<group>";
+		};
+		B1BD488C2BD24A265D9CCC32 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				754D9172A6B82F110ABAF8D3 /* AVFoundation.framework */,
+				AA2DD612881F6E7BD7F91122 /* CoreMediaIO.framework */,
+				4C70DEF57AD662DE147533F3 /* IOKit.framework */,
+				7813D829CB5CBF57DB85451D /* Security.framework */,
+				4E91437BCCA231309B5C0610 /* SystemExtensions.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		F2A3BC721A1AE020FA940522 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				19C8634ACE003EA8ECFC77C2 /* Base.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		6CE31E8E7064873567A188A5 /* GV-USB2 */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 161A4F27D34E6FED9B9894E3 /* Build configuration list for PBXNativeTarget "GV-USB2" */;
+			buildPhases = (
+				81A93A8358FBE64DAC7468D6 /* Sources */,
+				C5010E593CB59D551871EC73 /* Frameworks */,
+				A92A65946739B9DAA24983EB /* Embed System Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				46CDDDD6A92FE54B3475D98F /* PBXTargetDependency */,
+			);
+			name = "GV-USB2";
+			packageProductDependencies = (
+			);
+			productName = "GV-USB2";
+			productReference = 27E7741BD94EA93C5E0C295F /* GV-USB2.app */;
+			productType = "com.apple.product-type.application";
+		};
+		83B9C18640629C20278CA062 /* gvusb2 */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A694E8F4549A692A61184E20 /* Build configuration list for PBXNativeTarget "gvusb2" */;
+			buildPhases = (
+				4E0161A2A57417E066B983F2 /* CopyFiles */,
+				2A2949DFA8A16F449AF13D97 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = gvusb2;
+			packageProductDependencies = (
+			);
+			productName = gvusb2;
+			productReference = DAA6E7062B85C3295118B7FB /* libgvusb2.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		853B04D388B3B22E4A015B5E /* gvusb2-cmio-harness */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FF38287870FB5B43C9F04AE6 /* Build configuration list for PBXNativeTarget "gvusb2-cmio-harness" */;
+			buildPhases = (
+				B140ED66DFB0F7150F398C10 /* Sources */,
+				A329C679FB45DC926AB9B925 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2472C3E85BDA5220470C6775 /* PBXTargetDependency */,
+			);
+			name = "gvusb2-cmio-harness";
+			packageProductDependencies = (
+			);
+			productName = "gvusb2-cmio-harness";
+			productReference = 8AEBDAD180B1A4ED60AF550B /* gvusb2-cmio-harness */;
+			productType = "com.apple.product-type.tool";
+		};
+		D47223C0763DF07C12FE86AC /* GVUSB2Camera */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A85D74C2775B4DB0D5F0F725 /* Build configuration list for PBXNativeTarget "GVUSB2Camera" */;
+			buildPhases = (
+				DAF10883D7C7FACDD7DE3D5A /* Sources */,
+				78221EB0C0B25705BA466FD9 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0D8EED41A4463C95734AF8B8 /* PBXTargetDependency */,
+			);
+			name = GVUSB2Camera;
+			packageProductDependencies = (
+			);
+			productName = GVUSB2Camera;
+			productReference = 9811CC29CFFA49065A385193 /* GVUSB2Camera.systemextension */;
+			productType = "com.apple.product-type.system-extension";
+		};
+		E597D53235B2BE3A16F0109F /* gvusb2-cmio-selftest */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 89B2BF93498BEAF74AAA8594 /* Build configuration list for PBXNativeTarget "gvusb2-cmio-selftest" */;
+			buildPhases = (
+				0E231C8CFA058C9411992D91 /* Sources */,
+				16A45CB3FF9C20782A892F74 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				75AF023182223405496A0EF2 /* PBXTargetDependency */,
+			);
+			name = "gvusb2-cmio-selftest";
+			packageProductDependencies = (
+			);
+			productName = "gvusb2-cmio-selftest";
+			productReference = 97AC687EED765123CCC5B3F5 /* gvusb2-cmio-selftest */;
+			productType = "com.apple.product-type.tool";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		2FEC9E156D7D12C34F82564D /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					6CE31E8E7064873567A188A5 = {
+						ProvisioningStyle = Automatic;
+					};
+					853B04D388B3B22E4A015B5E = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
+					D47223C0763DF07C12FE86AC = {
+						ProvisioningStyle = Automatic;
+					};
+					E597D53235B2BE3A16F0109F = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
+				};
+			};
+			buildConfigurationList = 7896A57D37888FBB375305E5 /* Build configuration list for PBXProject "GVUSB2" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 14BDB8B2F560FE2BE0173D4A;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 8B58163E264A109DF0D21C40 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				83B9C18640629C20278CA062 /* gvusb2 */,
+				D47223C0763DF07C12FE86AC /* GVUSB2Camera */,
+				6CE31E8E7064873567A188A5 /* GV-USB2 */,
+				E597D53235B2BE3A16F0109F /* gvusb2-cmio-selftest */,
+				853B04D388B3B22E4A015B5E /* gvusb2-cmio-harness */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0E231C8CFA058C9411992D91 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5E4CB8D6EE08F513681A5CAC /* GVCapture.swift in Sources */,
+				D085EC4113413D965877C1A8 /* GVFrameClock.swift in Sources */,
+				4C12F89D7E332BF078CB8D30 /* GVLog.swift in Sources */,
+				F4E72DEC76EE0B00486E8790 /* GVProperty.swift in Sources */,
+				FD4E0D514DF4E4C30399777C /* GVVideoMode.swift in Sources */,
+				95F76227A94D4590656C1FDF /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2A2949DFA8A16F449AF13D97 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3998576BE54303C18D8A8CF8 /* assemble.c in Sources */,
+				97569EF2278D394851CF355C /* audio.c in Sources */,
+				CCEE901E4A743934E2C1D61D /* core.c in Sources */,
+				A7B97B1D9893B34E9600941A /* deliver.c in Sources */,
+				4E6E13083A0A80C7C7711258 /* i2c.c in Sources */,
+				7D549AC9189C13E86E3F5DA1 /* reg.c in Sources */,
+				D4846DDF812AF75031905DD3 /* stk1150.c in Sources */,
+				4500DAE534B085564486E1DB /* stream.c in Sources */,
+				1B5F7114DF0B82BB5BCFC456 /* tw9910.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		81A93A8358FBE64DAC7468D6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D90EBB6E2911AA3A53A7E0C8 /* CameraPreview.swift in Sources */,
+				22183057BDF7F9CD5B91179F /* CameraSettings.swift in Sources */,
+				7C93E6378C32A7C79B3EA6D2 /* ExtensionManager.swift in Sources */,
+				ED788AAA436582F960107EDC /* GVProperty.swift in Sources */,
+				621D7BBC108000ED23B41FB9 /* GVUSB2App.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B140ED66DFB0F7150F398C10 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				44A4CD5B93CB48F6DE2075C8 /* GVCapture.swift in Sources */,
+				0D9A3212816C81D2C248A68D /* GVDeviceSource.swift in Sources */,
+				BB23A91E21BBD89EBFFE7E67 /* GVFrameClock.swift in Sources */,
+				4BCD5C6D0ECB405CA2849A4A /* GVLog.swift in Sources */,
+				76190D6E9D17FA56BD0C3052 /* GVPresence.swift in Sources */,
+				906D6A852D71CA99BC99BF92 /* GVProperty.swift in Sources */,
+				8FA0F0719D675B0A9D85F9CE /* GVProviderSource.swift in Sources */,
+				F611B794E7951F9C85C4010A /* GVSettings.swift in Sources */,
+				161B9D7301B3AD013F9920C1 /* GVStreamSource.swift in Sources */,
+				4D65B44D2BA6A0C920017CC0 /* GVVideoMode.swift in Sources */,
+				D0A5D9930C868A45CA4F25C8 /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DAF10883D7C7FACDD7DE3D5A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1AFAB1A98F6112F197D26D45 /* GVCapture.swift in Sources */,
+				E6554999A188FB4D60E6CD4B /* GVDeviceSource.swift in Sources */,
+				A57D64FEE532A8C76358A8C4 /* GVFrameClock.swift in Sources */,
+				EA1BD2598F1C38E841F7AB4E /* GVLog.swift in Sources */,
+				D46D773288CAB453CEC22396 /* GVPresence.swift in Sources */,
+				789A66D0131D126903301B15 /* GVProperty.swift in Sources */,
+				398F8281845D88F410979DF1 /* GVProviderSource.swift in Sources */,
+				03E1891990BEEEA5BFD46D62 /* GVSettings.swift in Sources */,
+				ED55BA1FCA9BC3741880B803 /* GVStreamSource.swift in Sources */,
+				C4955F500F323E21AAC51958 /* GVVideoMode.swift in Sources */,
+				A7BB4E10D419726016031905 /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0D8EED41A4463C95734AF8B8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 83B9C18640629C20278CA062 /* gvusb2 */;
+			targetProxy = 851E89F1E220C1A6AA489816 /* PBXContainerItemProxy */;
+		};
+		2472C3E85BDA5220470C6775 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 83B9C18640629C20278CA062 /* gvusb2 */;
+			targetProxy = C2706AB219557FAB4017DC0B /* PBXContainerItemProxy */;
+		};
+		46CDDDD6A92FE54B3475D98F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D47223C0763DF07C12FE86AC /* GVUSB2Camera */;
+			targetProxy = A04018B2FDD43FAD3DFF43AD /* PBXContainerItemProxy */;
+		};
+		75AF023182223405496A0EF2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 83B9C18640629C20278CA062 /* gvusb2 */;
+			targetProxy = 9610B12307AA9D4DA201DA01 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		06724AE4709A6076CC197FAF /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 19C8634ACE003EA8ECFC77C2 /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = "$(ARCHS_STANDARD)";
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = c11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		17715B043D6F997D6BB60E29 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 19C8634ACE003EA8ECFC77C2 /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = "$(ARCHS_STANDARD)";
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = c11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		47A543B56CDD8165084AE1F9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "App/GV-USB2.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GVUSB2_BUNDLE_ID)";
+				PRODUCT_MODULE_NAME = GVUSB2App;
+				PRODUCT_NAME = "GV-USB2";
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		4D86211210F229B8B23F9DF9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = NO;
+				COMBINE_HIDPI_IMAGES = YES;
+				GCC_PREPROCESSOR_DEFINITIONS = "_GNU_SOURCE=1";
+				HEADER_SEARCH_PATHS = "$(LIBUSB_PREFIX)/include";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_NAME = gvusb2;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				WARNING_CFLAGS = "-Wall -Wextra";
+			};
+			name = Release;
+		};
+		8A5C1A763E962A1B5A66FA32 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = NO;
+				COMBINE_HIDPI_IMAGES = YES;
+				GCC_PREPROCESSOR_DEFINITIONS = "_GNU_SOURCE=1";
+				HEADER_SEARCH_PATHS = "$(LIBUSB_PREFIX)/include";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_NAME = gvusb2;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				WARNING_CFLAGS = "-Wall -Wextra";
+			};
+			name = Debug;
+		};
+		901FCD4F511D0EE27D193CA5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = "";
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../libgvusb2 $(LIBUSB_PREFIX)/include";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(LIBUSB_PREFIX)/lib/libusb-1.0.a",
+					"-ObjC",
+				);
+				PRODUCT_NAME = "gvusb2-cmio-selftest";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "Extension/GVUSB2-Bridging-Header.h";
+			};
+			name = Release;
+		};
+		C630D5A9BAB8A0881C725ACE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Extension/GVUSB2Camera.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../libgvusb2 $(LIBUSB_PREFIX)/include";
+				INFOPLIST_FILE = Extension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(LIBUSB_PREFIX)/lib/libusb-1.0.a",
+					"-ObjC",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GVUSB2_BUNDLE_ID).camera";
+				PRODUCT_MODULE_NAME = GVUSB2Camera;
+				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "Extension/GVUSB2-Bridging-Header.h";
+			};
+			name = Release;
+		};
+		D61601866E50FFE8540874F3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "App/GV-USB2.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GVUSB2_BUNDLE_ID)";
+				PRODUCT_MODULE_NAME = GVUSB2App;
+				PRODUCT_NAME = "GV-USB2";
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		DD12E0E9C3AC44F5686C6410 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = "";
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../libgvusb2 $(LIBUSB_PREFIX)/include";
+				INFOPLIST_FILE = Extension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(LIBUSB_PREFIX)/lib/libusb-1.0.a",
+					"-ObjC",
+				);
+				PRODUCT_NAME = "gvusb2-cmio-harness";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "Extension/GVUSB2-Bridging-Header.h";
+			};
+			name = Release;
+		};
+		DD25282555BC2D9BFE972EE6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Extension/GVUSB2Camera.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../libgvusb2 $(LIBUSB_PREFIX)/include";
+				INFOPLIST_FILE = Extension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(LIBUSB_PREFIX)/lib/libusb-1.0.a",
+					"-ObjC",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GVUSB2_BUNDLE_ID).camera";
+				PRODUCT_MODULE_NAME = GVUSB2Camera;
+				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "Extension/GVUSB2-Bridging-Header.h";
+			};
+			name = Debug;
+		};
+		F12C2CA3FAA46A45657F97CC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = "";
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../libgvusb2 $(LIBUSB_PREFIX)/include";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(LIBUSB_PREFIX)/lib/libusb-1.0.a",
+					"-ObjC",
+				);
+				PRODUCT_NAME = "gvusb2-cmio-selftest";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "Extension/GVUSB2-Bridging-Header.h";
+			};
+			name = Debug;
+		};
+		F2A23C81E9F7C7E0DB6B2E31 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = "";
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../libgvusb2 $(LIBUSB_PREFIX)/include";
+				INFOPLIST_FILE = Extension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(LIBUSB_PREFIX)/lib/libusb-1.0.a",
+					"-ObjC",
+				);
+				PRODUCT_NAME = "gvusb2-cmio-harness";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "Extension/GVUSB2-Bridging-Header.h";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		161A4F27D34E6FED9B9894E3 /* Build configuration list for PBXNativeTarget "GV-USB2" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D61601866E50FFE8540874F3 /* Debug */,
+				47A543B56CDD8165084AE1F9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		7896A57D37888FBB375305E5 /* Build configuration list for PBXProject "GVUSB2" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				17715B043D6F997D6BB60E29 /* Debug */,
+				06724AE4709A6076CC197FAF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		89B2BF93498BEAF74AAA8594 /* Build configuration list for PBXNativeTarget "gvusb2-cmio-selftest" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F12C2CA3FAA46A45657F97CC /* Debug */,
+				901FCD4F511D0EE27D193CA5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A694E8F4549A692A61184E20 /* Build configuration list for PBXNativeTarget "gvusb2" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8A5C1A763E962A1B5A66FA32 /* Debug */,
+				4D86211210F229B8B23F9DF9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A85D74C2775B4DB0D5F0F725 /* Build configuration list for PBXNativeTarget "GVUSB2Camera" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DD25282555BC2D9BFE972EE6 /* Debug */,
+				C630D5A9BAB8A0881C725ACE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		FF38287870FB5B43C9F04AE6 /* Build configuration list for PBXNativeTarget "gvusb2-cmio-harness" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F2A23C81E9F7C7E0DB6B2E31 /* Debug */,
+				DD12E0E9C3AC44F5686C6410 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 2FEC9E156D7D12C34F82564D /* Project object */;
+}

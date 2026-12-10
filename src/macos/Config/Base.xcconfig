@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+//
+// GV-USB2 macOS build settings, shared by every target.
+//
+// Your own values go in Local.xcconfig next to this file (not committed; see
+// Local.xcconfig.example): at least DEVELOPMENT_TEAM, and GVUSB2_BUNDLE_ID if
+// you sign with a team other than the project's.
+
+// Bundle identifier of the app; the camera extension is <this>.camera.
+GVUSB2_BUNDLE_ID = io.github.harrypm.gvusb2
+
+// libusb 1.0 (Homebrew: brew install libusb). Linked statically.
+LIBUSB_PREFIX = /opt/homebrew/opt/libusb
+
+MARKETING_VERSION = 0.2.0
+CURRENT_PROJECT_VERSION = 1
+
+#include? "Local.xcconfig"

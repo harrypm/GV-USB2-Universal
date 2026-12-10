@@ -31,6 +31,10 @@ reference/
 
 # IDE / editor / OS
 .vscode/
+xcuserdata/
+*.xcuserstate
+# macOS build: your team ID (see src/macos/Config/Local.xcconfig.example)
+src/macos/Config/Local.xcconfig
 .idea/
 *.swp
 *~
