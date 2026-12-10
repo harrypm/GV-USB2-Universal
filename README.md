@@ -21,6 +21,16 @@ raw capture CLI.
 > field first; recorded by ffmpeg and by VrecordQt6 (UVC mode); PAL preview confirmed
 > by hand in the VrecordQt6 window. [Install](docs/INSTALL-WINDOWS.md) ·
 > [how it works + measurements](docs/WINDOWS-DRIVER.md).
+>
+> **macOS (2026-12-10, branch `macos-port`): command-line capture working; camera
+> extension written and tested against the stick, not yet installed.** `gvusb2-capture`
+> records UYVY video + WAV line audio with no driver install (macOS leaves the stick to
+> libusb). The Core Media I/O camera extension "GV-USB2" (PAL / NTSC, UYVY '2vuy',
+> input + picture controls in the GV-USB2 app) passes its frame-path self-test and a
+> harness that drives its provider / device / stream code against the stick. Installing
+> it needs a paid Apple Developer Program team (free Personal Teams cannot sign system
+> extensions). [Install](docs/INSTALL-MACOS.md) ·
+> [how it works + measurements](docs/MACOS-DRIVER.md).
 
 ## The device
 
@@ -101,12 +111,26 @@ These open the stick through libusb, so unload the kernel driver first
 (`sudo modprobe -r gvusb2`). One-time setup (udev rule):
 `sudo ./scripts/setup-linux.sh --userspace`.
 
+## Install on macOS
+
+```bash
+brew install libusb pkgconf
+make && ./gvusb2-capture --pal -t 10 -o clip.yuv -a clip.wav
+```
+
+The "GV-USB2" camera for all apps (Xcode + paid developer team):
+**[docs/INSTALL-MACOS.md](docs/INSTALL-MACOS.md)**.
+
 ## Repository layout
 
 - `docs/INSTALL-LINUX.md` — Linux install and usage guide
 - `docs/LINUX-DRIVER.md` — technical description of the native Linux driver
 - `scripts/setup-linux.sh` — Linux autosetup (install / `--check` / `--uninstall`)
 - `src/linux/` — native V4L2 + ALSA kernel driver (DKMS)
+- `src/windows/dshow/` — Windows DirectShow capture filters
+  ([docs/WINDOWS-DRIVER.md](docs/WINDOWS-DRIVER.md))
+- `src/macos/` — macOS camera extension, its app and test tools (Xcode / XcodeGen;
+  [docs/MACOS-DRIVER.md](docs/MACOS-DRIVER.md), [docs/INSTALL-MACOS.md](docs/INSTALL-MACOS.md))
 - `docs/PLAN.md` — full implementation plan, phases, acceptance criteria, risks
 - `docs/research/existing-drivers.md` — every existing driver/software option found,
   with links and known issues
@@ -123,7 +147,9 @@ These open the stick through libusb, so unload the kernel driver first
 - Phase 2: Linux webcam via v4l2loopback — superseded by the native V4L2 + ALSA
   kernel driver (stable 2026-12-03, `scripts/setup-linux.sh`)
 - Phase 3: Windows webcam via WinUSB + DirectShow virtual camera
-- Phase 4: macOS webcam via CMIO Camera Extension
+- Phase 4: macOS webcam via CMIO Camera Extension — CLI capture working; extension
+  written and tested against the stick, install pending a paid developer team
+  (branch `macos-port`)
 - Phase 5: packaging, CI, optional deinterlace/scale, audio
 
 ## Hardware validation setup

@@ -1228,3 +1228,64 @@ files: I/O error"):
   then this log entry.
 - Commands: git add (named paths) / git commit -F scratchpad\commit-*.txt /
   git push origin main | windows-port.
+
+## Session — 2026-12-10 — macOS port: CLI capture, CMIO camera extension, test tools
+Host: macOS 15.8.2, Apple Silicon (arm64), Claude Code in VS Code. Xcode 26.3, Homebrew
+libusb 1.0.30, pkgconf, cmake, ninja, ffmpeg; XcodeGen 2.49 installed this session.
+Prompts (verbatim): "Make the GV-USB2 MacOS Driver git clone my local repo";
+"yes create the macos port branch"; "go autonomous".
+
+Starting state (hard data):
+- `gh repo clone harrypm/GV-USB2-Universal ~/GV-USB2-Universal` (master 6d7a43b = origin).
+  Branch `macos-port` created from origin/windows-port (b8d9d6a, 4 commits ahead of
+  master incl. the libgvusb2 level calibration), no upstream, not pushed.
+- `system_profiler SPUSBDataType`: GV-USB2 attached (04bb:0532, "I-O DATA GV-USB2").
+  A PAL SMPTE bars source was on composite during the session; nothing on S-Video.
+- Signing: one "Apple Development" certificate, team ZS5H89RSBX; its only profile was a
+  7-day one (free Personal Team). SIP enabled. Camera extensions already active on the
+  Mac: Blackmagic, OBS Virtual Camera.
+
+Work done (branch macos-port, uncommitted):
+- Makefile: Darwin include fix (`pkg-config --variable=includedir`), V4L2 tools +
+  kattach + test-webcam-shared skipped on macOS. `make`, `make check` pass; CMake build +
+  ctest pass unchanged.
+- First macOS runs: gvusb2-capture 10 s free-run 241 frames 0 errors; 3 s audio 0 iso
+  errors; PAL detected from bars, picture correct (rendered with ffmpeg and checked).
+- gvusb2-capture `--frames N` made exact (was polled every 250 ms: -n 50 wrote 56
+  frames; now 50 PAL / 7 NTSC frames = exact byte counts).
+- src/macos (XcodeGen project.yml + generated GVUSB2.xcodeproj):
+  - GVUSB2Camera system extension (Swift): provider adds "GV-USB2" while the stick is
+    plugged in (libusb device-list poll, 1 s); stream formats PAL 720x576@25 / NTSC
+    720x480@29.97 as '2vuy' (= UYVY wire format, copy only) with field / colour / aspect
+    attachments; open-on-stream like Windows; standard probe at plug-in sets the active
+    format; 1 s health + signal monitor, reopen every 2 s after a dead stream; host-time
+    timestamps anchor + seq x period with 1 % steering, re-anchor > 4 periods; custom
+    string properties inpt / brgt / cntr / satu / hue_ / shrp / stat (read-only).
+  - GV-USB2 app: install / update / uninstall (OSSystemExtensionRequest), settings via
+    CMIOObjectGet/SetPropertyData, AVFoundation preview with format picker.
+  - gvusb2-cmio-selftest: PAL 6 s, 10/10 PASS (148 frames, spacing 39.996-40.003 ms,
+    byte-exact copies, format descriptions match).
+  - gvusb2-cmio-harness (extension code minus service start): 20/20 PASS (presence,
+    PAL probe, properties, 75 frames/3 s, brightness 200 luma 94.9 -> 165.7, PAL->NTSC
+    restart with mismatch warning, S-Video no signal / composite relock, stick released).
+    First run's one FAIL was the test's expectation (NTSC format on a PAL source still
+    runs at 25 fps); fixed in the harness.
+- Signed build: `xcodebuild -allowProvisioningUpdates` -> "Personal development teams ...
+  do not support the System Extension capability." The extension is therefore not
+  installed or tested installed. Unsigned build of app + embedded extension succeeds;
+  bundle layout Contents/Library/SystemExtensions/io.github.harrypm.gvusb2.camera.systemextension.
+- CLI recording recipe tested: pipe to ffmpeg FFV1 with setfield=tff (field_order tb in
+  ffprobe = ffmpeg's top-field-first label for FFV1), WAV muxed with the audio's lead
+  trimmed (audio starts ~0.95 s before video: lock wait).
+- Docs: docs/MACOS-DRIVER.md, docs/INSTALL-MACOS.md; README, PLAN Phase 4, DEV-NOTES.
+  .gitignore: src/macos/Config/Local.xcconfig (team ID), xcuserdata.
+- Final clean rebuild (build/macos removed): the gvusb2 static library failed with an
+  empty CODE_SIGN_IDENTITY when built for a signed tool; now CODE_SIGNING_ALLOWED=NO.
+  xcodegen output identical on regeneration. All targets build; selftest 10/10 and the
+  harness 20/20 on 4 further runs (start 889-1010 ms); make + make check pass.
+
+Open (needs harrypm):
+- A paid Apple Developer Program team to sign and install the extension, then test it
+  in QuickTime / OBS / ffmpeg avfoundation / the app.
+- Audio on macOS (Core Audio HAL plug-in), universal libusb + notarized packaging,
+  behaviour on a standard mismatch (warn as now, or stop as on Windows).

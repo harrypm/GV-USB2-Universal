@@ -194,6 +194,14 @@ Acceptance criteria:
 
 ### Phase 4 — macOS webcam
 
+> *(2026-12-10, branch `macos-port`)* Step 1 done: the CLI works on macOS (libusb
+> Darwin backend, no `set_configuration` needed; video + audio, 0 errors). The camera
+> extension is a source-only CMIO extension that links libgvusb2 itself (no sink
+> stream, no host process feeding it), with the GV-USB2 app for install and settings.
+> Tested against the stick by a self-test and a harness; not yet installed, because the
+> System Extension capability needs a paid team (free Personal Teams are refused). See
+> [MACOS-DRIVER.md](MACOS-DRIVER.md).
+
 - First: `gvusb2-capture` CLI on macOS (libusb Darwin backend — no kernel driver
   claims this device, so userspace access is direct; may need `set_configuration`).
   This validates macOS isochronous behavior before any extension work.

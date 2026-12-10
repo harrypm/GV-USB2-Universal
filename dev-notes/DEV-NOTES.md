@@ -5,6 +5,22 @@ register sysfs gated behind debug_regs=0. Earlier the same day: ALSA audio in th
 native driver, PAL bridge V-window fix.)
 Full session history: `logs/prompt-readme.md`.
 
+## Current state (macOS) — 2026-12-10, branch `macos-port` (from `windows-port`)
+
+- CLI on macOS 15.8.2 / Apple Silicon: `make` (Darwin: Homebrew include fix, V4L2 tools
+  and kattach skipped), CMake unchanged; `gvusb2-capture` video + audio, 0 errors, PAL
+  bars correct. No driver step: nothing claims 04bb:0532 on macOS.
+- `src/macos`: CMIO camera extension (Swift, links libgvusb2 + static libusb), GV-USB2
+  app (install / settings / preview), `gvusb2-cmio-selftest` (10/10 PASS) and
+  `gvusb2-cmio-harness` (20/20 PASS). Details: docs/MACOS-DRIVER.md.
+- Blocked on signing: the team used is a free Personal Team; Xcode refuses the System
+  Extension capability. Installed behaviour (sandbox USB, CMIO registration, client apps)
+  untested until a paid team builds it.
+- gvusb2-capture `--frames N` was overshooting by up to ~6 frames (250 ms poll); now
+  exact (limit enforced in the frame callback). All platforms.
+- CLI audio starts ~1 s before video (lock wait); INSTALL-MACOS.md gives a trim step.
+  A shared clock for both would fix it properly (all platforms).
+
 ## Current state (Windows) — 2026-12-08, branch `windows-port`, uncommitted
 
 - Working on real hardware in automated tests (raw libgvusb2 capture, ffmpeg dshow, and
