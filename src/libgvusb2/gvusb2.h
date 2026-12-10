@@ -112,6 +112,9 @@ typedef struct {
 
 typedef void (*gvusb2_frame_ex_cb)(const gvusb2_frame *f, void *user);
 
+/* Sticks plugged in (0..n), without opening any; < 0 = a GVUSB2_ERR. */
+int  gvusb2_count_devices(void);
+
 /* Open the first GV-USB2 found (claims the video interface). */
 int  gvusb2_open(gvusb2_ctx **out);
 void gvusb2_close(gvusb2_ctx *ctx);

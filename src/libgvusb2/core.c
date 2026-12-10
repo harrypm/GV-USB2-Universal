@@ -90,6 +90,17 @@ const char *gvusb2_strerror(int code)
                                           "or WinUSB on \"Interface 2\" "
                                           "(audio); see "
                                           "docs/INSTALL-WINDOWS.md";
+#elif defined(__APPLE__)
+    /* macOS: no driver and no permissions to set up; an open that is
+       refused means another process has the stick (measured 2026-12-10:
+       a second gvusb2-capture gets LIBUSB_ERROR_ACCESS) */
+    case GVUSB2_ERR_BUSY:
+    case GVUSB2_ERR_NO_PERM:      return "the GV-USB2 is in use by another "
+                                          "program (it serves one at a "
+                                          "time) — stop the capture or "
+                                          "preview there";
+    case GVUSB2_ERR_NO_DRIVER:    return "no usable USB driver for the "
+                                          "GV-USB2 interface";
 #else
     case GVUSB2_ERR_BUSY:         return "device busy";
     case GVUSB2_ERR_NO_PERM:      return "permission denied — install "
@@ -212,6 +223,37 @@ static int discover_interfaces(gvusb2_ctx *c)
         return GVUSB2_ERR_INVALID;
     }
     return GVUSB2_OK;
+}
+
+/*
+ * Sticks plugged in, counted from the bus without opening or claiming
+ * anything: safe while another process captures from one.
+ */
+int gvusb2_count_devices(void)
+{
+    libusb_context *usb = NULL;
+    libusb_device **list;
+    ssize_t n, i;
+    int count = 0;
+    int r = libusb_init(&usb);
+
+    if (r)
+        return gvusb2_map_usb_err(r);
+    n = libusb_get_device_list(usb, &list);
+    if (n < 0) {
+        libusb_exit(usb);
+        return gvusb2_map_usb_err((int)n);
+    }
+    for (i = 0; i < n; i++) {
+        struct libusb_device_descriptor d;
+
+        if (libusb_get_device_descriptor(list[i], &d) == LIBUSB_SUCCESS &&
+            d.idVendor == GVUSB2_VID && d.idProduct == GVUSB2_PID)
+            count++;
+    }
+    libusb_free_device_list(list, 1);
+    libusb_exit(usb);
+    return count;
 }
 
 int gvusb2_open(gvusb2_ctx **out)
