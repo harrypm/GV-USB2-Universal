@@ -7,9 +7,9 @@ There are two ways to capture:
 
 | | Command-line capture | "GV-USB2" camera (extension) |
 |---|---|---|
-| Use it in | Terminal, ffmpeg pipelines, scripts | any camera app: QuickTime, Photo Booth, OBS, Zoom, `ffmpeg -f avfoundation` |
+| Use it in | Terminal, ffmpeg pipelines, scripts, **vrecord** (UVC input) | any camera app: QuickTime, Photo Booth, OBS, Zoom, `ffmpeg -f avfoundation` |
 | Video | raw UYVY 4:2:2 (to a file or a pipe) | 720x576 @ 25 / 720x480 @ 29.97, UYVY ('2vuy') |
-| Audio | line input to a WAV file | not yet (camera extensions are video only) |
+| Audio | line input: in the stream (`--mkv`) or to a WAV file | not yet (camera extensions are video only) |
 | Needs | Homebrew, no install, no admin | Xcode and a **paid** Apple Developer Program membership to build it |
 | Status | working (tested 2026-12-10) | code tested against the stick, **not yet tested installed** |
 
@@ -49,7 +49,91 @@ Live preview (NTSC: `--ntsc`, `720x480`, `30000/1001`):
     -video_size 720x576 -framerate 25 -vf yadif -
 ```
 
-### Recording to FFV1 / Matroska with audio
+### Picture and sound in one stream (`--mkv`)
+
+`--mkv` writes a live Matroska stream instead of raw frames: the picture (rawvideo
+UYVY, flagged interlaced, top field first, 4:3, BT.601 colour) and the line input (PCM
+48 kHz stereo 16-bit) with timestamps. ffmpeg reads it from a pipe like any file, and the
+capture stops when ffmpeg closes the pipe:
+
+```bash
+# watch and listen
+./gvusb2-capture --mkv | ffplay -f matroska -vf yadif -
+
+# record FFV1 / Matroska with the audio, in sync from the first frame
+./gvusb2-capture --mkv | ffmpeg -f matroska -i - -t 60 \
+    -c:v ffv1 -level 3 -g 1 -slices 24 -c:a pcm_s24le tape.mkv
+```
+
+How the timestamps are made (the same way as the Windows DirectShow filter): the first
+frame and the first audio chunks are anchored to the Mac's clock, then video counts
+frame periods (a dropped frame leaves a gap, never a shifted picture) and audio counts
+samples. Time 0 is the start of the first frame; audio from before it is dropped to the
+sample. The audio and the picture run on different clocks (the stick's crystal, the
+source's line rate): measured on this stick, the audio drifts ~117 ms per hour against
+the picture, so on long tapes the sync is right at the start and slips slowly (the same
+holds on Windows and Linux; see MACOS-DRIVER.md §8). Other options: `--no-audio` (picture only), `--input svideo` (else the shared
+controls' input, below), `--pal` / `--ntsc`
+(default: detected), `-o FILE` (a FIFO works: it waits for its reader before taking the
+stick).
+
+Two more options are for programs that drive the stick:
+
+```bash
+./gvusb2-capture --list      # one line per stick plugged in; opens nothing (safe while capturing)
+./gvusb2-capture --detect    # PAL, NTSC or none (no signal); exit 1 if it cannot open the stick
+```
+
+### Device controls, shared between programs
+
+The stick serves one program at a time, but its controls do not need it. As the
+Windows filter does with the registry, `gvusb2-capture` shares them through two small
+files in `~/Library/Application Support/GV-USB2-Universal/`:
+
+- `controls`: the device's settings, one `key=value` per line: `input` (`composite` or
+  `svideo`), `brightness` (0..255, default 128), `contrast` (0..255, default 100),
+  `saturation` (0..255, default 128), `hue` (0..255, default 128), `sharpness` (0..15,
+  default 0). `gvusb2-capture` reads it when it starts and again every 250 ms while it
+  captures, and applies a change at once (its log says which). Any program may write
+  it; write the whole file and rename it into place.
+- `status`: written by the capturing `gvusb2-capture` every 250 ms and once more when it
+  stops (`streaming=0`): the time (`time_ms`, ms since 1970), its `pid`, the `standard`
+  it captures in, the `input`, the signal (`present`, `locked`, `is50hz` for the
+  source's field rate, `raw` STATUS1), and `frames` / `missing`. Treat it as current for
+  3 s after `time_ms`.
+
+```bash
+# S-Video, a little brighter, for this capture and the next ones
+printf 'input=svideo\nbrightness=150\ncontrast=100\nsaturation=128\nhue=128\nsharpness=0\n' \
+    > /tmp/c && mv /tmp/c ~/Library/Application\ Support/GV-USB2-Universal/controls
+cat ~/Library/Application\ Support/GV-USB2-Universal/status
+```
+
+`--input` and the picture options (`--brightness` ...) given on the command line win
+over the file for that capture. `--no-shared` neither reads the file nor writes the
+status. `GVUSB2_SHARED_DIR` names another folder (tests).
+
+### In vrecord (no extension needed)
+
+vrecord's Qt6 app on macOS lists the stick on the UVC tab when it finds
+`gvusb2-capture` among its tools (for a checkout: its `bin/` folder) and a stick is
+plugged in: **GV-USB2** for video, **GV-USB2 Audio** for the line input (picked with the
+video). Preview, scopes and recordings run through `gvusb2-capture --mkv`, piped into
+vrecord's ffmpeg. Size and rate on Auto take the source's standard (and the preview
+follows a change between PAL and NTSC); 720x576 or 720x480 force PAL or NTSC.
+Recordings are flagged interlaced, top field first. No admin password, no driver, no
+Apple Developer membership.
+
+The UVC tab's **Device controls** are the stick's: the input (Composite / S-Video),
+brightness, contrast, saturation, hue and sharpness write the shared `controls` file, so
+they change a running preview or recording at once and stay for the next capture; the
+status line shows the signal (locked or not, the standard captured, missing frames)
+from the `status` file. The command line does the same:
+`VrecordQt6 --cli uvc-controls input=S-Video brightness=140`.
+
+### Raw video and a separate WAV
+
+The older way, still there: raw frames to the pipe, the audio to a WAV file.
 
 ```bash
 ./gvusb2-capture --pal -t 60 -a tape.wav -o - | ffmpeg -f rawvideo \
@@ -57,9 +141,9 @@ Live preview (NTSC: `--ntsc`, `720x480`, `30000/1001`):
     -vf setfield=tff -c:v ffv1 -level 3 tape-video.mkv
 ```
 
-The audio starts about 1 s before the first video frame, because the video start waits
-for the decoder to lock. Both stop together, so the difference in length is the audio's
-lead. Trim it when muxing:
+Here the audio starts about 1 s before the first video frame, because the video start
+waits for the decoder to lock. Both stop together, so the difference in length is the
+audio's lead. Trim it when muxing:
 
 ```bash
 V=$(ffprobe -v error -show_entries format=duration -of csv=p=0 tape-video.mkv)
@@ -69,7 +153,8 @@ ffmpeg -i tape-video.mkv -ss "$OFF" -i tape.wav -map 0:v -map 1:a \
     -c:v copy -c:a flac -shortest tape.mkv
 ```
 
-This aligns to within a frame or so. It is not a measured A/V sync.
+This aligns to within a frame or so. It is not a measured A/V sync; `--mkv` does the
+alignment for you.
 
 ## 2. The "GV-USB2" camera
 

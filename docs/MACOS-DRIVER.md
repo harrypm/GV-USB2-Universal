@@ -45,6 +45,67 @@ team this was built with is a free Personal Team (§6).
   deployment target). A distributable build needs libusb built universal with
   `MACOSX_DEPLOYMENT_TARGET=13.0` (§8).
 
+### The live stream for recorders (`gvusb2-capture --mkv`)
+
+What makes the stick usable in vrecord and other ffmpeg-based tools without the camera
+extension (src/tools/mkv-live.h):
+
+- One Matroska stream on stdout or a path: EBML header, a Segment of unknown size,
+  Info (TimestampScale 1 µs), Tracks, then one Cluster per frame or audio chunk with its
+  own Timestamp and one SimpleBlock, flushed at once. Track 1 is `V_UNCOMPRESSED` with
+  ColourSpace `UYVY` (ffmpeg: rawvideo uyvy422), FlagInterlaced, FieldOrder 1 (top
+  first), DisplayUnit aspect 4:3 (SAR 16:15 / 8:9), Colour matrix and primaries 5 (625) or
+  6 (525), BT.709 transfer, broadcast range. Track 2 is `A_PCM/INT/LIT`, 48 kHz, 2 ch,
+  16 bit.
+- Timestamps as the DirectShow filter's: anchored once to the host clock (video: the
+  first frame's arrival minus one period; audio: the smallest arrival-minus-duration over
+  the first ~50 chunks), then counted (video seq x period, audio pos / 48000). Time 0 is
+  the first frame's start; the ~1 s of audio before it is dropped to the sample (the last
+  ~320 ms of chunks are held until the anchor is fixed, so none at time 0 is lost).
+- Two threads write (libusb event thread, audio delivery thread): one lock per cluster.
+  A reader that closes the pipe ends the capture (EPIPE, exit 0).
+- The writer is a thread of its own: the callbacks copy each cluster into a queue (up to
+  64 MB, ~3 s of PAL) and return. The library keeps three frame buffers, so a callback
+  that blocked on a slow pipe or disk for more than a frame period lost frames: a 120 s
+  capture straight to a 99%-full disk lost 5 (cb_dropped). Through the queue, a 120 s
+  capture into a pipe: 0 missing, queue peak 0.8 MB.
+- Clocks, measured 2026-12-10 over 120 s (timestamps fitted against arrival time,
+  SMPTE bars generator on composite): video -16.2 ppm, audio -48.7 ppm against the Mac's
+  clock, so the audio runs 32.5 ppm slow against the picture: **~117 ms per hour**
+  (audio ahead of its picture by then). Each track is right in its own clock, as on
+  Windows (DirectShow) and Linux (v4l2 + ALSA); the drift is the stick's audio crystal
+  against the source's line rate (§8).
+- `--list` counts sticks on the bus without opening one (`gvusb2_count_devices()`);
+  `--detect` opens, sets up and prints PAL / NTSC / none. On macOS a refused open means
+  another process has the stick, and the error says so.
+
+### Shared controls and status (src/tools/shared-controls.h)
+
+The stick has one owner at a time, the capturing process; a control panel in another
+program (vrecord's Device controls) must not open it. On Windows the filter and the
+panel meet in the registry (src/windows/dshow/controls.h); here, in two files in
+`~/Library/Application Support/GV-USB2-Universal/` (`${XDG_CONFIG_HOME:-~/.config}/
+gvusb2-universal/` on Linux without the kernel driver; `GVUSB2_SHARED_DIR` overrides
+both):
+
+- `controls` (`input=composite|svideo`, `brightness`, `contrast`, `saturation`, `hue`,
+  `sharpness` as `key=value` lines; written whole and renamed into place by any
+  program). `gvusb2-capture` applies it at start (the input before setup, the picture
+  controls after it) and re-reads it every 250 ms in its main loop: a changed value goes
+  to the decoder at once through the library's live setters (`gvusb2_set_input`,
+  `gvusb2_set_brightness` ...), and is logged. Options on its command line win for that
+  capture; `--no-shared` leaves both files alone.
+- `status`, written by the capturing process every 250 ms and once at its stop
+  (`streaming=0`): `time_ms`, `pid`, `streaming`, `standard`, `input`, `present`,
+  `locked`, `is50hz`, `raw`, `frames`, `missing`. Readers take it as current for 3 s
+  (the Windows status's rule). The stop entry carries the signal at that moment: a
+  capture on Auto that ends because the source changed standard leaves the new field
+  rate there, which is how vrecord sees the change while the preview restarts.
+
+Measured 2026-12-10 on a PAL source: brightness 128 → 200 written while capturing,
+applied on the next poll (luma 108 → 180 in the following frames); input composite →
+S-Video → composite while capturing ("no signal", then locked again), no frame missing.
+
 ## 3. The camera extension (src/macos/Extension)
 
 A Core Media I/O camera extension (macOS 12.3+), the replacement for DAL plug-ins (which
@@ -187,3 +248,13 @@ OBS, ffmpeg avfoundation, the app's preview).
    timestamps re-anchor (`.time` discontinuities). Windows ends such a capture; whether
    the extension should switch format or stop is not decided.
 5. Interlaced frames, as on the other platforms (no deinterlace option).
+6. The camera extension keeps its own settings (its CMIO properties); it does not read or
+   write the shared controls and status files yet, so vrecord's Device controls panel
+   reaches the stick only through `gvusb2-capture`.
+7. Audio locked to the picture. The line audio is clocked by the stick's crystal, the
+   picture by the source: ~117 ms of drift per hour on the stick measured (§2). The fix
+   is to make the audio follow the video clock in `gvusb2-capture --mkv`: measure
+   samples per frame over a long window (both against the host clock) and slip single
+   samples, or resample by the measured ratio, so a frame always carries 1920 (PAL) /
+   1601.6 (NTSC) samples on average - what a DeckLink's embedded audio gives. Until
+   then, long recordings need the audio re-timed afterwards.

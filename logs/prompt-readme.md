@@ -1298,3 +1298,58 @@ Open (needs harrypm):
   Not pushed there.
 - Pushed to GitHub: `git push -u origin macos-port` (new branch, tracks origin); then
   this log entry.
+
+### "direct input support lets get it usable today without extra apple BS" (2026-12-10)
+Goal: capture from the stick in vrecord on macOS without the camera extension (which
+needs a paid Apple team). No password turned out to be needed: libusb opens the stick
+as the user.
+- gvusb2-capture `--mkv` (src/tools/mkv-live.h): a live Matroska stream, rawvideo UYVY
+  (interlaced TFF, 4:3, BT.601) + PCM 48 kHz stereo, timestamped like the DirectShow
+  filter (host-clock anchors, then seq x period / pos / 48000; time 0 = first frame,
+  earlier audio dropped to the sample). `--no-audio`, `--list` (counts sticks without
+  opening: new `gvusb2_count_devices()`), `--detect` (PAL / NTSC / none). With `-o PATH`
+  the output opens before the device (a FIFO waits for its reader). A reader closing
+  the pipe ends the capture with exit 0.
+- macOS error text: a refused open = another program has the stick (was the Linux udev
+  hint).
+- Tested: 4 s to a file (ffprobe: rawvideo uyvy422 720x576 tff, SAR 16:15, bt470bg;
+  audio from 0); pipe into ffmpeg FFV1 + pcm_s24le 3 s, the capture ended by itself when
+  ffmpeg closed (0 missing frames); make check passes.
+- vrecord (Qt6 + script, local worktree, not committed): the stick is listed on the UVC
+  tab as GV-USB2 Composite / S-Video + GV-USB2 Audio; preview / scopes pipe
+  gvusb2-capture into ffmpeg; recordings wrap the record command
+  (`gvusb2-capture ... -o - | ffmpeg -f matroska -i pipe:0 ...`). Self-test 30 PASS /
+  0 FAIL; `VrecordQt6 --cli` record 10 s v210/MOV and 8 s FFV1/MKV from the stick (PAL
+  bars, line audio) pass every check; preview 98 frames in 6 s; busy stick reported as
+  "in use by another program" in the preview and the recording.
+- A 120 s `--mkv` capture straight to a 99%-full disk lost 5 frames (cb_dropped: the
+  write blocked the frame callback). Added a writer thread + 64 MB queue; 120 s through
+  a pipe afterwards: 0 missing, queue peak 0.8 MB.
+- Clock fit over 120 s (timestamps vs arrival): video -16.2 ppm, audio -48.7 ppm vs the
+  Mac's clock -> audio 32.5 ppm slow against the picture, ~117 ms/hour. Same counting
+  as the Windows filter; open item: lock the audio to the video clock (MACOS-DRIVER §8).
+- `-o FIFO`: SIGINT/SIGTERM now interrupt an open still waiting for its reader
+  (sigaction without SA_RESTART).
+
+### "lets fix device controls" (2026-12-10)
+Goal: vrecord's Device controls panel working for the stick on macOS (input,
+brightness, contrast, saturation, hue, sharpness, signal status, PAL/NTSC following),
+without opening the stick from the panel (one owner at a time).
+- src/tools/shared-controls.h: the Windows registry model as two files in
+  ~/Library/Application Support/GV-USB2-Universal: `controls` (key=value; any program
+  writes it whole and renames it into place) and `status` (the capturing process, every
+  250 ms and at its stop; current for 3 s). GVUSB2_SHARED_DIR overrides the folder.
+- gvusb2-capture: the input and picture controls come from `controls` (options win),
+  re-read every 250 ms while capturing and applied live with the library's setters
+  (logged); the status is published from the main loop; `--no-shared`. The "source is
+  now X but forced to Y" warning prints once per change instead of every second.
+- Tested on PAL bars: brightness 200 written mid-capture -> luma 108 -> 180 on the next
+  poll; input composite -> S-Video -> composite mid-capture (no signal, then locked);
+  0 missing frames.
+- vrecord (local worktree, not committed): one "GV-USB2" device (gvusb2:video; the old
+  per-input ids map to it); the panel's macOS backend writes `controls` and reads
+  `status` (status line, standard shown, standard watch); Size/Rate Auto follows a
+  PAL/NTSC change as on Windows; deviceHolder names the capturing process from the
+  status PID. Self-test 31 PASS / 0 FAIL (new: the panel on a test folder). CLI: a second
+  VrecordQt6 set brightness=200 during another's preview -> the capture logged it; a
+  recording through the script showed its signal in another instance's panel.
