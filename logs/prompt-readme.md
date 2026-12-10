@@ -1215,3 +1215,16 @@ files: I/O error"):
   every video packet after a change carries the size; repro with vrecord's exact command
   + a TCP drain (ab/drain.py): 0.6 s / 0.9 s / 4 s switches all 300 pane + 150 scope
   frames. 0102 regenerated (applies to the originals); dev package avdevice updated.
+- Reported to harrypm (with the correction of my full-range claim); dev window
+  relaunched (scratchpad\launch-vrecord-dev.cmd).
+
+### "commit and push both repos" (2026-12-10)
+- vrecord main 7eea39e pushed: scopes (qt6/src/scopes), Device Controls / Scopes tabs,
+  scope feed in BackendController, CLI scopes + scope-settings (CLI.md), 0102 update.
+  Not committed there (not mine): .vscode/, Release/ci/unix-package-tests.sh,
+  Release/shelves/.
+- GV-USB2-Universal windows-port 2ec0b8e pushed: level calibration (core.c,
+  internal.h, tw9910.c, gvusb2.h), gvusb2-capture --tw, dev-notes/levels, docs, log;
+  then this log entry.
+- Commands: git add (named paths) / git commit -F scratchpad\commit-*.txt /
+  git push origin main | windows-port.
