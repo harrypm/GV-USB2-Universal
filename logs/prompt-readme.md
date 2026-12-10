@@ -1289,3 +1289,12 @@ Open (needs harrypm):
   in QuickTime / OBS / ffmpeg avfoundation / the app.
 - Audio on macOS (Core Audio HAL plug-in), universal libusb + notarized packaging,
   behaviour on a standard mismatch (warn as now, or stop as on Windows).
+
+### "commit and push to my local git server" / "commit and push to my gh then" (2026-12-10)
+- Committed on macos-port: 3244888 (gvusb2-capture exact --frames), 9a19977 (macOS
+  port: Makefile, src/macos), 7668eee (docs, session log). Local.xcconfig not committed.
+- Local Forgejo (http://LAN address:3030, from the runner's .runner): reachable, but
+  sign-in required and no stored credentials; SSH on port 22 is the host's, key refused.
+  Not pushed there.
+- Pushed to GitHub: `git push -u origin macos-port` (new branch, tracks origin); then
+  this log entry.
