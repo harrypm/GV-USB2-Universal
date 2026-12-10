@@ -7,6 +7,15 @@
  * against the kernel driver's register dump on live bars
  * 2026-11-03), two woven fields per frame: 720x480 at 29.97 fps
  * (NTSC, 59.94i) or 720x576 at 25 fps (PAL, 50i).
+ *
+ * --mkv writes a live Matroska stream instead: the picture and the line
+ * input together, timestamped (mkv-live.h) - what a recorder reads from
+ * a pipe, e.g. vrecord's direct GV-USB2 input on macOS.
+ *
+ * The input and the picture controls come from the shared controls file
+ * (shared-controls.h), re-read while capturing, so another program's
+ * Device controls panel adjusts a running capture; the signal status goes
+ * the other way. Options given here win over the file.
  */
 #include <signal.h>
 #include <stdio.h>
@@ -24,6 +33,8 @@
 
 #include "../libgvusb2/gvusb2.h"
 #include "tool-common.h"
+#include "mkv-live.h"
+#include "shared-controls.h"
 
 static volatile sig_atomic_t g_stop = 0;
 static FILE *g_out = NULL;
@@ -36,6 +47,32 @@ static FILE *g_wav = NULL;
 static uint64_t g_wav_bytes = 0;
 static uint64_t g_wav_next_pos = 0;   /* expected chunk pos (gap check) */
 static uint64_t g_wav_gaps = 0;
+
+/* --mkv: the live Matroska stream (video + audio) */
+static struct mkv_live g_mkv;
+static int g_mkv_on = 0;
+
+static void mkv_frame_cb(const gvusb2_frame *f, void *user)
+{
+    (void)user;
+    if (g_want_frames && g_mkv.frames >= g_want_frames)
+        return;
+    mkv_live_video(&g_mkv, f);
+    if (mkv_live_failed(&g_mkv)) {
+        g_out_failed = 1;
+        g_stop = 1;
+        return;
+    }
+    g_written = g_mkv.frames;
+    if (g_want_frames && g_written >= g_want_frames)
+        g_stop = 1;
+}
+
+static void mkv_audio_cb(const gvusb2_audio_chunk *a, void *user)
+{
+    (void)user;
+    mkv_live_audio(&g_mkv, a);
+}
 
 static void on_sig(int s)
 {
@@ -102,6 +139,65 @@ static void frame_cb(uint8_t *frame, size_t len, void *user)
         g_stop = 1;
 }
 
+/*
+ * Apply what changed in the shared controls file since the last poll,
+ * except what an option set. Logged, so the recorder's log shows it.
+ */
+static void follow_shared(gvusb2_ctx *ctx, struct shared_controls *applied,
+                          int have_input, const int *have)
+{
+    struct shared_controls now;
+    int r;
+
+    if (sc_load(&now))
+        return;     /* no file (yet): keep what is applied */
+    if (!have_input && now.input != applied->input) {
+        r = gvusb2_set_input(ctx, now.input);
+        fprintf(stderr, "gvusb2-capture: input %s%s\n",
+                now.input == GVUSB2_SVIDEO ? "S-Video" : "composite",
+                r ? " (refused)" : "");
+        if (!r)
+            applied->input = now.input;
+    }
+    for (int i = 0; i < SC_COUNT; i++) {
+        if (have[i] || now.v[i] == applied->v[i])
+            continue;
+        r = sc_apply(ctx, i, now.v[i]);
+        fprintf(stderr, "gvusb2-capture: %s %d%s\n", sc_names[i], now.v[i],
+                r ? " (refused)" : "");
+        if (!r)
+            applied->v[i] = now.v[i];
+    }
+}
+
+/* the signal status for other programs (shared-controls.h) */
+static void publish_status(gvusb2_ctx *ctx, int streaming,
+                           gvusb2_standard std, gvusb2_input input,
+                           const gvusb2_stats *st)
+{
+    struct sc_status s;
+    gvusb2_signal sig;
+
+    memset(&s, 0, sizeof(s));
+    s.streaming = streaming;
+    s.standard_pal = std == GVUSB2_PAL;
+    s.input_svideo = input == GVUSB2_SVIDEO;
+    if (gvusb2_get_signal(ctx, &sig) == GVUSB2_OK) {
+        s.present = sig.present;
+        s.locked = sig.locked;
+        s.is50hz = sig.is_50hz;
+        s.raw = sig.raw;
+    }
+    if (g_mkv_on) {
+        s.frames = g_mkv.frames;
+        s.missing = g_mkv.dropped;
+    } else {
+        s.frames = st->frames;
+        s.missing = st->cb_dropped;
+    }
+    sc_publish(&s);
+}
+
 static void usage(FILE *f)
 {
     fprintf(f,
@@ -122,6 +218,16 @@ static void usage(FILE *f)
 "  -a, --audio PATH          also capture the line input to a WAV file\n"
 "                             (S16LE, 48 kHz, stereo)\n"
 "  --audio-only              audio only: no video stream (-o ignored)\n"
+"  --mkv                     write a live Matroska stream to -o: the\n"
+"                             picture (rawvideo UYVY, interlaced, top field\n"
+"                             first) and the line input (PCM 48 kHz stereo)\n"
+"                             with timestamps - for ffmpeg -f matroska -i -\n"
+"  --no-audio                with --mkv: the picture only\n"
+"  --list                    print one line per GV-USB2 plugged in, without\n"
+"                             opening it (also while another program\n"
+"                             captures), and exit\n"
+"  --detect                  open the stick, print the source's standard\n"
+"                             (PAL, NTSC, or none: no signal) and exit\n"
 "  -n, --frames N            stop after N frames\n"
 "  -t, --seconds S           stop after S seconds\n"
 "  --brightness N            0..255, default 128 (calibrated level)\n"
@@ -130,6 +236,12 @@ static void usage(FILE *f)
 "  --saturation N            0..255, default 128 (calibrated)\n"
 "  --hue N                   0..255, default 128\n"
 "  --sharpness N             0..15, default 0\n"
+"                             (without these options, the input and the\n"
+"                             picture controls come from the shared\n"
+"                             controls file, and changes to it apply while\n"
+"                             capturing - see --no-shared)\n"
+"  --no-shared               neither read the shared controls file nor\n"
+"                             publish the signal status\n"
 "  --tw REG=VAL              write a TW9910 register after setup (hex or\n"
 "                             decimal, repeatable; read back and printed) -\n"
 "                             for level calibration, e.g. --tw 0x0c=0xdc\n"
@@ -140,6 +252,7 @@ static void usage(FILE *f)
 "  gvusb2-capture --frames 750 -o captures/clip.yuv\n"
 "  gvusb2-capture --ntsc -t 10 | ffplay -f rawvideo -pixel_format uyvy422 \\\n"
 "      -video_size 720x480 -framerate 30000/1001 -vf yadif -\n"
+"  gvusb2-capture --mkv | ffplay -f matroska -vf yadif -\n"
 "\n"
 "Output is interlaced: NTSC 29.97 fps (59.94i), PAL 25 fps (50i).\n");
 }
@@ -163,6 +276,11 @@ int main(int argc, char **argv)
         { "tw",             required_argument, NULL, 10  },
         { "audio",          required_argument, NULL, 'a' },
         { "audio-only",     no_argument,       NULL,  9  },
+        { "mkv",            no_argument,       NULL, 11  },
+        { "no-audio",       no_argument,       NULL, 12  },
+        { "list",           no_argument,       NULL, 13  },
+        { "detect",         no_argument,       NULL, 14  },
+        { "no-shared",      no_argument,       NULL, 15  },
         { "help",           no_argument,       NULL, 'h' },
         { NULL, 0, NULL, 0 },
     };
@@ -175,10 +293,15 @@ int main(int argc, char **argv)
     const char *outpath = "-";
     const char *wavpath = NULL;
     int audio_only = 0, audio_running = 0;
+    int mkv = 0, no_audio = 0, list_only = 0, detect_only = 0;
     long want_frames = 0, want_seconds = 0, stats_interval = 5;
-    int have_bright = 0, have_contrast = 0, have_sat = 0, have_hue = 0,
-        have_sharp = 0;
-    int bright = 0, contrast = 0, sat = 0, hue = 0, sharp = 0;
+    /* per control (shared-controls.h order): set by an option here */
+    int have[SC_COUNT] = { 0 }, have_input = 0, shared = 1;
+    int value[SC_COUNT] = { 0 };
+    /* the shared controls file, and what was last applied from it */
+    struct shared_controls shc, applied;
+    gvusb2_standard warned_std = GVUSB2_PAL;
+    int warned = 0;
     /* --tw REG=VAL, applied after the procamp options */
     unsigned tw_reg[32], tw_val[32];
     int tw_count = 0;
@@ -205,17 +328,17 @@ int main(int argc, char **argv)
             if (!strcmp(optarg, "composite")) input = GVUSB2_COMPOSITE;
             else if (!strcmp(optarg, "svideo")) input = GVUSB2_SVIDEO;
             else { fprintf(stderr, "bad --input '%s'\n", optarg); return 2; }
+            have_input = 1;
             break;
         case 'o': outpath = optarg; break;
         case 'n': want_frames = atol(optarg);
                   g_want_frames = want_frames > 0 ? (uint64_t)want_frames : 0;
                   break;
         case 't': want_seconds = atol(optarg); break;
-        case 1:  have_bright = 1;    bright = atoi(optarg); break;
-        case 2:  have_contrast = 1;  contrast = atoi(optarg); break;
-        case 3:  have_sat = 1;       sat = atoi(optarg); break;
-        case 4:  have_hue = 1;       hue = atoi(optarg); break;
-        case 5:  have_sharp = 1;     sharp = atoi(optarg); break;
+        case 1: case 2: case 3: case 4: case 5:   /* procamp */
+            have[opt - 1] = 1;
+            value[opt - 1] = atoi(optarg);
+            break;
         case 6:  stats_interval = atol(optarg); break;
         case 10: {
             char *eq = strchr(optarg, '=');
@@ -234,6 +357,11 @@ int main(int argc, char **argv)
         }
         case 'a': wavpath = optarg; break;
         case 9:  audio_only = 1; break;
+        case 11: mkv = 1; break;
+        case 12: no_audio = 1; break;
+        case 13: list_only = 1; break;
+        case 14: detect_only = 1; break;
+        case 15: shared = 0; break;
         case 'h': usage(stdout); return 0;
         default:  usage(stderr); return 2;
         }
@@ -242,9 +370,54 @@ int main(int argc, char **argv)
         fprintf(stderr, "gvusb2-capture: --audio-only needs -a FILE.wav\n");
         return 2;
     }
+    if (mkv && (audio_only || wavpath)) {
+        fprintf(stderr, "gvusb2-capture: --mkv carries the audio itself "
+                        "(no -a / --audio-only; --no-audio for none)\n");
+        return 2;
+    }
 
+    if (list_only) {
+        int n = gvusb2_count_devices();
+
+        if (n < 0) {
+            fprintf(stderr, "gvusb2-capture: cannot list USB devices: %s\n",
+                    gvusb2_strerror(n));
+            return 1;
+        }
+        for (int i = 0; i < n; i++)
+            printf("GV-USB2 %d\n", i + 1);
+        return 0;
+    }
+
+    /* the shared controls under the options given here */
+    sc_set_defaults(&shc);
+    if (shared)
+        sc_load(&shc);
+    if (have_input)
+        shc.input = input;
+    else
+        input = shc.input;
+    for (int i = 0; i < SC_COUNT; i++)
+        if (have[i])
+            shc.v[i] = value[i];
+    applied = shc;
+
+#ifdef _WIN32
     signal(SIGINT, on_sig);
     signal(SIGTERM, on_sig);
+#else
+    {
+        /* no SA_RESTART: Ctrl-C / SIGTERM also end an -o FIFO open that
+           is still waiting for its reader */
+        struct sigaction sa;
+
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = on_sig;
+        sigemptyset(&sa.sa_mask);
+        sigaction(SIGINT, &sa, NULL);
+        sigaction(SIGTERM, &sa, NULL);
+    }
+#endif
 #ifdef SIGPIPE
     signal(SIGPIPE, SIG_IGN);
 #endif
@@ -253,8 +426,23 @@ int main(int argc, char **argv)
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
 
+    /*
+     * --mkv to a path: open it before the device. A FIFO blocks here until
+     * its reader opens it, and the stick is only taken once someone reads
+     * (a recorder that starts this ahead of its own ffmpeg).
+     */
+    if (mkv && !detect_only && strcmp(outpath, "-")) {
+        g_out = fopen(outpath, "wb");
+        if (!g_out) {
+            perror(outpath);
+            return 1;
+        }
+    }
+
     r = gvusb2_open(&ctx);
     if (r) {
+        if (g_out)
+            fclose(g_out);
         /* no context on failure: the code says it all */
         fprintf(stderr, "gvusb2-capture: open failed: %s\n",
                 gvusb2_strerror(r));
@@ -269,16 +457,35 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    if (detect_only) {
+        gvusb2_standard found;
+
+        r = gvusb2_detect_standard(ctx, 1500, &found);
+        if (r == GVUSB2_ERR_NO_SIGNAL) {
+            printf("none\n");
+            r = GVUSB2_OK;
+        } else if (r == GVUSB2_OK) {
+            printf("%s\n", std_name(found));
+        } else {
+            fprintf(stderr, "gvusb2-capture: detection failed: %s (%s)\n",
+                    gvusb2_strerror(r), gvusb2_last_error(ctx));
+        }
+        gvusb2_close(ctx);
+        return r ? 1 : 0;
+    }
+
     if (auto_std && auto_standard("gvusb2-capture", ctx, &std) < 0) {
         gvusb2_close(ctx);
         return 1;
     }
 
-    if (have_bright)   gvusb2_set_brightness(ctx, bright);
-    if (have_contrast) gvusb2_set_contrast(ctx, contrast);
-    if (have_sat)      gvusb2_set_saturation(ctx, sat);
-    if (have_hue)      gvusb2_set_hue(ctx, hue);
-    if (have_sharp)    gvusb2_set_sharpness(ctx, sharp);
+    for (int i = 0; i < SC_COUNT; i++) {
+        if (shc.v[i] == sc_defaults[i])
+            continue;               /* setup left the default */
+        r = sc_apply(ctx, i, shc.v[i]);
+        fprintf(stderr, "gvusb2-capture: %s %d%s\n", sc_names[i], shc.v[i],
+                r ? " (refused)" : "");
+    }
     for (int i = 0; i < tw_count; i++) {
         uint8_t back = 0;
         r = gvusb2_tw_reg_write(ctx, tw_reg[i], tw_val[i]);
@@ -307,13 +514,44 @@ int main(int argc, char **argv)
             return 2;
         }
         g_out = stdout;
-    } else {
+    } else if (!g_out) {
         g_out = fopen(outpath, "wb");
         if (!g_out) {
             perror(outpath);
             gvusb2_close(ctx);
             return 1;
         }
+    }
+
+    if (mkv) {
+        /* a large buffer: a frame goes out in a few writes, then a flush */
+        setvbuf(g_out, NULL, _IOFBF, 1 << 20);
+        mkv_live_init(&g_mkv, g_out, &vf);
+        g_mkv_on = 1;
+        if (!no_audio) {
+            g_mkv.audio = 1;
+            r = gvusb2_audio_start(ctx, 0, mkv_audio_cb, NULL);
+            if (r) {
+                g_mkv.audio = 0;
+                fprintf(stderr, "gvusb2-capture: WARNING: audio failed: %s "
+                                "(%s) — the stream has the picture only\n",
+                        gvusb2_strerror(r), gvusb2_last_error(ctx));
+            } else {
+                audio_running = 1;
+            }
+        }
+        if (mkv_live_header(&g_mkv) < 0) {
+            fprintf(stderr, "gvusb2-capture: cannot write the stream "
+                            "header\n");
+            if (g_out != stdout)
+                fclose(g_out);
+            gvusb2_close(ctx);
+            return 1;
+        }
+        fprintf(stderr, "gvusb2-capture: Matroska stream -> %s (%s)\n",
+                strcmp(outpath, "-") ? outpath : "stdout",
+                g_mkv.audio ? "picture + line input 48 kHz stereo"
+                            : "picture only");
     }
 
     if (wavpath) {
@@ -342,7 +580,8 @@ int main(int argc, char **argv)
     }
 
     if (!audio_only) {
-        r = gvusb2_start_streaming(ctx, frame_cb, NULL);
+        r = mkv ? gvusb2_start_streaming_ex(ctx, mkv_frame_cb, NULL)
+                : gvusb2_start_streaming(ctx, frame_cb, NULL);
         if (r) {
             fprintf(stderr, "gvusb2-capture: streaming failed: %s (%s)\n",
                     gvusb2_strerror(r), gvusb2_last_error(ctx));
@@ -377,17 +616,25 @@ int main(int argc, char **argv)
         if (std_changed(ctx, std, &watch, 4, &now_std)) {
             if (auto_std) {
                 fprintf(stderr, "gvusb2-capture: source changed to %s — "
-                                "stopping (a raw dump cannot change frame "
+                                "stopping (the stream cannot change frame "
                                 "size; rerun to capture it)\n",
                         std_name(now_std));
                 dead = 1;
                 break;
             }
-            fprintf(stderr, "gvusb2-capture: WARNING: source is now %s but "
-                            "capture is forced to %s\n",
-                    std_name(now_std), std_name(std));
+            if (!warned || warned_std != now_std)   /* once per change */
+                fprintf(stderr, "gvusb2-capture: WARNING: source is now %s "
+                                "but capture is forced to %s\n",
+                        std_name(now_std), std_name(std));
+            warned = 1;
+            warned_std = now_std;
         }
         gvusb2_get_stats(ctx, &st);
+        if (shared) {
+            follow_shared(ctx, &applied, have_input, have);
+            input = applied.input;
+            publish_status(ctx, 1, std, input, &st);
+        }
 
         if (want_frames > 0 && (long)st.frames >= want_frames)
             break;
@@ -412,6 +659,49 @@ int main(int argc, char **argv)
 
     gvusb2_stop_streaming(ctx);
     gvusb2_get_stats(ctx, &st);
+    if (shared && !audio_only)
+        publish_status(ctx, 0, std, input, &st);
+    if (mkv) {
+        gvusb2_audio_stats as = { 0 };
+        int reader_gone;
+
+        if (audio_running) {
+            gvusb2_audio_stop(ctx);
+            gvusb2_get_audio_stats(ctx, &as);
+        }
+        mkv_live_finish(&g_mkv);        /* what is still queued */
+        reader_gone = mkv_live_failed(&g_mkv);
+        if (g_out != stdout)
+            fclose(g_out);
+        else
+            fflush(stdout);
+        fprintf(stderr,
+                "gvusb2-capture: done — %llu frames, %llu missing (seq "
+                "gaps), %.3f s of audio%s\n"
+                "  queue: up to %.1f MB of %u MB; not queued (reader too "
+                "slow): %llu frames, %llu audio chunks\n"
+                "  stats: frames=%llu dropped=%llu partial=%llu "
+                "iso_err=%llu urb_err=%llu; audio iso_err=%llu "
+                "overruns=%llu\n",
+                (unsigned long long)g_mkv.frames,
+                (unsigned long long)g_mkv.dropped,
+                (double)g_mkv.samples / GVUSB2_AUDIO_RATE,
+                reader_gone ? " (the reader closed the stream)" : "",
+                (double)g_mkv.queued_max / (1 << 20),
+                MKV_QUEUE_BYTES >> 20,
+                (unsigned long long)g_mkv.overflow_frames,
+                (unsigned long long)g_mkv.overflow_chunks,
+                (unsigned long long)st.frames,
+                (unsigned long long)st.cb_dropped,
+                (unsigned long long)st.partial,
+                (unsigned long long)st.iso_errors,
+                (unsigned long long)st.urb_errors,
+                (unsigned long long)as.iso_errors,
+                (unsigned long long)as.overruns);
+        gvusb2_close(ctx);
+        /* the reader closing the stream is how a recorder ends it */
+        return dead ? 1 : 0;
+    }
     if (audio_running) {
         gvusb2_audio_stats as;
 
