@@ -10,11 +10,11 @@
 # usage: live-switch-test.sh LABEL [FFMPEG]   (results in ab/LABEL/)
 set -u
 LABEL=${1:?label}
-AB=/c/Users/user/AppData/Local/Temp/claude/s/763847598437/scratchpad/ab
+AB=/c/Users/$USERNAME/AppData/Local/Temp/claude/s/763847598437/scratchpad/ab
 OUT=$AB/$LABEL
-FF=${2:-/c/Users/user/AppData/Local/Temp/claude/s/763847598437/scratchpad/vrecord-pkg-dev/bin/ffmpeg-ma.exe}
-PLAYFF=/c/Users/user/AppData/Local/Programs/vrecord/bin/ffmpeg-ma.exe
-DLOG=/c/Users/user/AppData/Local/GV-USB2-Universal/gvusb2-dshow.log
+FF=${2:-/c/Users/$USERNAME/AppData/Local/Temp/claude/s/763847598437/scratchpad/vrecord-pkg-dev/bin/ffmpeg-ma.exe}
+PLAYFF=/c/Users/$USERNAME/AppData/Local/Programs/vrecord/bin/ffmpeg-ma.exe
+DLOG=/c/Users/$USERNAME/AppData/Local/GV-USB2-Universal/gvusb2-dshow.log
 mkdir -p "$OUT"; : > "$OUT/events.log"
 ts() { date +%H:%M:%S.%3N; }
 ev() { echo "$(ts) $*" >> "$OUT/events.log"; }

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The camera's two video formats, as on Windows (src/windows/dshow/formats.h):
 // 720x576 @ 25 (PAL, 50i) and 720x480 @ 29.97 (NTSC, 59.94i), packed UYVY 4:2:2,

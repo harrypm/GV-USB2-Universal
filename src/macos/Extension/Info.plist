@@ -30,6 +30,6 @@
 	<key>NSSystemExtensionUsageDescription</key>
 	<string>Makes the I-O DATA GV-USB2 analog capture stick available as a camera to every app.</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>GV-USB2-Universal, GPL-2.0-only OR BSD-3-Clause</string>
+	<string>GV-USB2-Universal, GPL-3.0-or-later</string>
 </dict>
 </plist>

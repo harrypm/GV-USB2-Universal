@@ -7,7 +7,9 @@ This guide installs the native GV-USB2 driver: one kernel module (`gvusb2`) that
 - an **audio device**, the ALSA card `GVUSB2` (shows up in PipeWire/PulseAudio as "GV-USB2"):
   48 kHz stereo, 16-bit.
 
-Any normal Linux capture software can use it: OBS Studio, ffmpeg, VLC, VrecordQt6.
+Any normal Linux capture software can use it. **[Vrecord Qt6](https://github.com/harrypm/vrecord)**
+has native support for this driver and is the capture application it is tested with; OBS
+Studio, ffmpeg and VLC work too.
 
 The driver is installed with DKMS. DKMS rebuilds it for each new kernel you install, and
 the driver loads automatically whenever you plug the GV-USB2 in.
@@ -41,9 +43,8 @@ the driver loads automatically whenever you plug the GV-USB2 in.
 
 ## Quick install
 
-From the top folder of this repository:
-
 ```bash
+git clone https://github.com/harrypm/GV-USB2-Universal && cd GV-USB2-Universal
 sudo ./scripts/setup-linux.sh
 ```
 
@@ -154,12 +155,14 @@ replace `-f alsa -i hw:GVUSB2` with `-f pulse -i <GV-USB2 source name>`.
 `pactl list short sources` shows the name; it looks like
 `alsa_input.usb-I-O_DATA_I-O_DATA_GV-USB2_000000000000001-00.stereo-fallback`.
 
-### VrecordQt6
+### Vrecord Qt6
+
+[Vrecord Qt6](https://github.com/harrypm/vrecord/releases) 1.2.0 or newer.
 
 Set **Input Mode** to **UVC**. On the UVC tab, pick the GV-USB2 video device and the
 **GVUSB2** audio device. The **Device controls** panel there covers input, standard,
 picture controls and live signal status. Set the scan order to **top field first**, or
-tick **Follow the input signal** to let VrecordQt6 set it.
+tick **Follow the input signal** to let Vrecord Qt6 set it.
 
 ## Secure Boot
 
@@ -260,7 +263,7 @@ Start with `./scripts/setup-linux.sh --check` and `sudo dmesg | grep -i gvusb2`.
 
 | Symptom | Cause and fix |
 |---|---|
-| Installer says the GV-USB2 is capturing | It lists who: an app has the video device open (OBS, ffmpeg, a VrecordQt6 preview, a browser), or audio is being recorded. A sound-settings window showing input levels counts too. Stop it and retry. |
+| Installer says the GV-USB2 is capturing | It lists who: an app has the video device open (OBS, ffmpeg, a Vrecord Qt6 preview, a browser), or audio is being recorded. A sound-settings window showing input levels counts too. Stop it and retry. |
 | App can't find the device after a replug or reload | The `/dev/videoN` number changed. Pick the device again, or use the stable `/dev/v4l/by-id/…GV-USB2…` name. |
 | "No signal" after switching inputs, although the source is playing | Seen occasionally after capturing on the other input. Start a preview or capture: the driver locks as soon as a stream starts. |
 | `modprobe -r gvusb2` says "in use" | The sound server holds the audio card. Use `sudo ./scripts/setup-linux.sh --reload` or `--uninstall`. |

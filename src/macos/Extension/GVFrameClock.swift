@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Presentation times for the camera's frames, in host time (the stream's
 // clock, CMIOExtensionStream.ClockType.hostTime).

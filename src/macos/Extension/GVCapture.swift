@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The camera extension's capture path: an open GV-USB2 (libgvusb2) and the
 // stream of its frames as CMSampleBuffers. Kept free of Core Media I/O so the

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Load the kernel capture driver (reference/gvusb2-kernel/) AND the
 # akvcam virtual-camera module for the hybrid capture path:

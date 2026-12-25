@@ -8,8 +8,8 @@ behind each hardware decision is in [../dev-notes/DEV-NOTES.md](../dev-notes/DEV
 
 ## 1. Overview
 
-`gvusb2` is one out-of-tree kernel module (about 1,960 lines, one C file, dual
-BSD-3/GPL-2) that binds the I-O DATA GV-USB2 (`04bb:0532`) and exposes:
+`gvusb2` is one out-of-tree kernel module (about 1,960 lines, one C file,
+GPL-2.0-or-later) that binds the I-O DATA GV-USB2 (`04bb:0532`) and exposes:
 
 | Interface | Node | What it is |
 |---|---|---|

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Installs, updates and removes the camera extension (a system extension
 // embedded in this app, Contents/Library/SystemExtensions). macOS activates

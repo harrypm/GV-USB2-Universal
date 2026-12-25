@@ -9,10 +9,10 @@
 # usage: switch-test.sh LABEL   (results in ab/LABEL/)
 set -u
 LABEL=${1:?label}
-AB=/c/Users/user/AppData/Local/Temp/claude/s/763847598437/scratchpad/ab
+AB=/c/Users/$USERNAME/AppData/Local/Temp/claude/s/763847598437/scratchpad/ab
 OUT=$AB/$LABEL
-FF=/c/Users/user/AppData/Local/Programs/vrecord/bin/ffmpeg-ma.exe
-DLOG=/c/Users/user/AppData/Local/GV-USB2-Universal/gvusb2-dshow.log
+FF=/c/Users/$USERNAME/AppData/Local/Programs/vrecord/bin/ffmpeg-ma.exe
+DLOG=/c/Users/$USERNAME/AppData/Local/GV-USB2-Universal/gvusb2-dshow.log
 mkdir -p "$OUT"; : > "$OUT/events.log"; : > "$OUT/capture-err.txt"
 ts() { date +%H:%M:%S.%3N; }
 ev() { echo "$(ts) $*" >> "$OUT/events.log"; }

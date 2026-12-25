@@ -6,11 +6,11 @@
 #   (default: the installed one). The activity log is printed (--verbose).
 set -u
 LABEL=${1:?label}; EXE=${2:?vrecord exe}
-PKG=${3:-/c/Users/user/AppData/Local/Programs/vrecord}
-AB=/c/Users/user/AppData/Local/Temp/claude/s/763847598437/scratchpad/ab
+PKG=${3:-/c/Users/$USERNAME/AppData/Local/Programs/vrecord}
+AB=/c/Users/$USERNAME/AppData/Local/Temp/claude/s/763847598437/scratchpad/ab
 OUT=$AB/$LABEL; mkdir -p "$OUT"; : > "$OUT/events.log"
-FF=/c/Users/user/AppData/Local/Programs/vrecord/bin/ffmpeg-ma.exe
-DLOG=/c/Users/user/AppData/Local/GV-USB2-Universal/gvusb2-dshow.log
+FF=/c/Users/$USERNAME/AppData/Local/Programs/vrecord/bin/ffmpeg-ma.exe
+DLOG=/c/Users/$USERNAME/AppData/Local/GV-USB2-Universal/gvusb2-dshow.log
 FEEDS=$PKG/VrecordQt6-feeds.log
 ev() { echo "$(date +%H:%M:%S.%3N) $*" >> "$OUT/events.log"; }
 winkill() { local w; w=$(cat "/proc/$1/winpid" 2>/dev/null) || return 0; taskkill //F //PID "$w" >/dev/null 2>&1 || true; }

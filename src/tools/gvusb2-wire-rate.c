@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * gvusb2-wire-rate — measure the actual DATA BYTES arriving per second
  * on the iso endpoint. This determines whether the DEVICE is sending

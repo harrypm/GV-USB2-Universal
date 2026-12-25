@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * gvusb2-kattach — give the GV-USB2 back to the in-kernel driver
  * (reference gvusb2-video/gvusb2-sound) after a userspace session.

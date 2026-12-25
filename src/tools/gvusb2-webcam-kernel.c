@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * gvusb2-webcam-kernel — hybrid capture path using the kernel driver
  * as the frame source (delivers the full 576-line PAL / 480-line NTSC

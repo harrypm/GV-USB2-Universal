@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // A live preview of the GV-USB2 camera through AVFoundation, the way every
 // camera application sees it, with its format (PAL / NTSC) choosable.

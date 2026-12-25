@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * gvusb2-chroma-sweep — practical test: sweep the chroma gain/killer
  * registers against the live EBU bars and measure per-bar chroma.

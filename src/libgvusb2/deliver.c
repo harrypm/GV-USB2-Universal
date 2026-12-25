@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * Frame delivery: triple buffering between the libusb event thread
  * (assembler) and a worker thread that runs the user callback.

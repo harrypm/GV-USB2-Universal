@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Kept for existing instructions. The installer is scripts/setup-linux.sh;
 # this runs it without installing packages (the old behaviour).

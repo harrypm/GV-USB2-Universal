@@ -1,96 +1,157 @@
-# GV-USB2 on Windows — install and use
-
-Status (2026-12-08): **working on real hardware** (Windows 10 19045, PAL and NTSC from a
-DeckLink analog output; ffmpeg 9.0.1 and VrecordQt6 `--cli` recordings verified with
-ffprobe / MediaInfo — see [WINDOWS-DRIVER.md](WINDOWS-DRIVER.md) §9). PAL preview
-confirmed by hand in the VrecordQt6 window. A PAL ↔ NTSC change of the source ends the
-running capture (see "Standard changes" below).
+# Installing the GV-USB2 driver on Windows
 
 The GV-USB2 is not a USB Video Class device, so Windows has no driver for it. This
-project drives it from user space (libusb over the libusbK / WinUSB drivers) and exposes
-it as two ordinary DirectShow capture devices:
+project drives it from user space (libusb on the libusbK / WinUSB drivers) and gives you
+two ordinary DirectShow capture devices:
 
-| Device name         | What it is                                       |
-|---------------------|--------------------------------------------------|
-| `GV-USB2`           | video, with two inputs: Composite (yellow RCA) and S-Video |
-| `GV-USB2 Audio`     | stereo line input, PCM 48 kHz 16-bit             |
+| Device name     | What it is                                                         |
+|-----------------|--------------------------------------------------------------------|
+| `GV-USB2`       | Video, with two inputs: Composite (yellow RCA) and S-Video         |
+| `GV-USB2 Audio` | Stereo line input, PCM 48 kHz 16-bit                               |
 
-Composite and S-Video are inputs of the one video device, as on Linux, not devices of
-their own. The input is chosen in VrecordQt6's UVC tab (Device controls → Input) or in
-any program that offers a crossbar / input choice, and is saved for every program; a
-running capture switches within half a second. Programs with no input choice (plain
-ffmpeg) use the last one chosen. (Builds before 2026-12-09 listed "GV-USB2 Composite"
-and "GV-USB2 S-Video": installing this one removes them, so choose "GV-USB2" again in
-programs that remembered the old name.)
+Video modes: 720x576 at 25 fps (PAL, 50i) and 720x480 at 29.97 fps (NTSC, 59.94i), UYVY
+4:2:2 (the stick's own format, untouched) or YUY2, interlaced, top field first. With no
+mode chosen, the device offers the standard it detects on the input.
 
-Video modes: 720x576 @ 25 fps (PAL, 50i) and 720x480 @ 29.97 fps (NTSC, 59.94i), UYVY
-4:2:2 (the stick's own format, untouched) or YUY2, interlaced top field first. With no
-mode chosen the filter offers the standard it detects on the input.
+Any DirectShow program can use them. **[Vrecord Qt6](https://github.com/harrypm/vrecord)**
+has native support for this driver and is the capture application it is tested with;
+ffmpeg (`-f dshow`) is tested too. OBS ("Video Capture Device"), AmaRecTV and VirtualDub
+list the same devices.
 
-Any DirectShow program can use them: ffmpeg (`-f dshow`), VrecordQt6 (UVC tab), OBS
-("Video Capture Device"), AmaRecTV, VirtualDub. One program at a time (the stick has one
-USB connection; a second program gets "device busy").
+How it works, with measurements: [WINDOWS-DRIVER.md](WINDOWS-DRIVER.md).
 
-Do not install the official I-O DATA driver alongside: it owns the same interfaces.
+## Contents
 
-## 1. Bind the USB drivers (once, needs admin)
+1. [Requirements](#requirements)
+2. [Step 1: bind the USB drivers](#step-1-bind-the-usb-drivers)
+3. [Step 2: build](#step-2-build)
+4. [Step 3: install the capture devices](#step-3-install-the-capture-devices)
+5. [Check that it works](#check-that-it-works)
+6. [Using the GV-USB2](#using-the-gv-usb2)
+7. [Standard changes (PAL / NTSC)](#standard-changes-pal--ntsc)
+8. [A/V sync on long tapes](#av-sync-on-long-tapes)
+9. [Updating and uninstalling](#updating-and-uninstalling)
+10. [Troubleshooting](#troubleshooting)
 
-Use [Zadig](https://zadig.akeo.ie/) 2.9 or newer (it is also shipped with MISRC).
+## Requirements
 
-1. Plug the GV-USB2 into a USB 2.0 port on the computer (not a hub).
+- An I-O DATA GV-USB2 (USB ID `04bb:0532`).
+- 64-bit Windows. Tested on Windows 10 (build 19045); other versions are expected to
+  work but haven't been tested yet.
+- A **USB 2.0 port on the computer**, not a hub. The stick streams about 21 MB/s.
+- Administrator rights once, for the USB driver step.
+- [MSYS2](https://www.msys2.org/) to build. There is no prebuilt package yet.
+- **Not** the official I-O DATA driver: it owns the same USB interfaces. Uninstall it
+  first.
+
+The capture devices are 64-bit: a 32-bit capture program does not see them.
+
+## Step 1: bind the USB drivers
+
+Once per stick and USB port, with [Zadig](https://zadig.akeo.ie/) 2.9 or newer.
+
+1. Plug the GV-USB2 into a USB 2.0 port on the computer.
 2. Start Zadig and allow it to run as administrator.
-3. Menu **Options → List All Devices** (tick it). Leave "Ignore Hubs or Composite
-   Parents" ticked.
-4. In the device list pick **I-O DATA GV-USB2 (Interface 0)**. Check that the USB ID
-   boxes read `04BB` `0532` `00`.
-5. Driver box (right of the green arrow): **libusbK**. Click **Install Driver** (or
-   **Replace Driver**). Wait for "The driver was installed successfully".
-   **Not WinUSB:** this interface's default setting declares an interrupt endpoint with
-   a packet size of 0, WinUSB refuses to start on it (Device Manager: code 10,
-   "This device cannot start").
+3. Tick **Options → List All Devices**. Leave "Ignore Hubs or Composite Parents"
+   ticked.
+4. In the device list, pick **I-O DATA GV-USB2 (Interface 0)**. The USB ID boxes read
+   `04BB` `0532` `00`.
+5. In the driver box (right of the green arrow), choose **libusbK** and click **Install
+   Driver** (or **Replace Driver**). Wait for "The driver was installed successfully".
 6. Pick **I-O DATA GV-USB2 (Interface 2)** (USB ID `04BB` `0532` `02`) and install
-   **WinUSB** (tested) or **libusbK** (expected to work, not tested yet). This one is
-   the audio.
+   **WinUSB**. This interface is the audio.
 7. Leave **Interface 1** alone.
 
-The binding stays with that stick on that USB port; another port may need steps 4–6
-again.
+Interface 0 needs libusbK, not WinUSB: WinUSB refuses to start on it (Device Manager
+shows code 10, "This device cannot start"). The reason is in
+[WINDOWS-DRIVER.md §2](WINDOWS-DRIVER.md#2-usb-drivers--why-libusbk-on-interface-0). On
+Interface 2, WinUSB is the tested choice; libusbK is expected to work but hasn't been
+tested.
 
-## 2. Install the filters
+The binding belongs to that stick on that USB port. On another port, repeat steps 4 to 6.
 
-From a build folder (see "Building" below), in PowerShell:
+## Step 2: build
+
+In an **MSYS2 UCRT64** shell, from the top folder of this repository:
+
+```sh
+pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,libusb} patch make
+scripts/windows/build-libusb.sh build/libusb      # patched static libusb 1.0.30
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build                            # offline tests, no device needed
+```
+
+This gives `build/gvusb2-dshow.dll` and `build/gvusb2-capture.exe`. Both are linked
+statically (libusb, winpthread, libgcc, libstdc++) and need nothing from MSYS2 at run
+time.
+
+`build-libusb.sh` downloads libusb 1.0.30 (SHA-256 checked), applies
+`packaging/windows/libusb-1.0.30-composite-subapi.patch` and builds it static. The patch
+is needed: with libusbK on Interface 0 and WinUSB on Interface 2, stock libusb opens
+Interface 2 twice and fails with "access denied"
+([WINDOWS-DRIVER.md §3](WINDOWS-DRIVER.md#3-the-libusb-patch)). CMake picks
+`build/libusb` up by itself and warns when it links stock libusb instead.
+
+## Step 3: install the capture devices
+
+In PowerShell, from the top folder of this repository:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\windows\install-windows.ps1 -Build build
 ```
 
 This copies `gvusb2-dshow.dll` and `gvusb2-capture.exe` to
-`%LOCALAPPDATA%\Programs\GV-USB2-Universal` and registers the three devices for the
-current user (no admin). For all users, run it from an elevated PowerShell with
-`-Machine` (installs to `%ProgramFiles%\GV-USB2-Universal`).
+`%LOCALAPPDATA%\Programs\GV-USB2-Universal` and registers the two devices for the
+current user. It needs no administrator rights.
 
-Check everything at any time (changes nothing):
+To install for all users instead, run it from an elevated PowerShell with `-Machine`. It
+then installs to `%ProgramFiles%\GV-USB2-Universal`.
+
+## Check that it works
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\windows\install-windows.ps1 -Check
 ```
 
-It reports the installed files, the registration, and the driver on Interface 0 and
-Interface 2 — including a driver that is bound but could not start.
+This changes nothing. It reports the installed files, the registered devices, the chosen
+video input, and the USB driver on Interface 0 and Interface 2, including a driver that
+is bound but could not start.
 
-Remove: same script with `-Uninstall` (close every program using the stick first).
+Then, with a source playing, list the devices and record ten seconds with ffmpeg:
 
-## 3. Use it
+```text
+ffmpeg -f dshow -list_devices true -i dummy
+ffmpeg -f dshow -video_size 720x576 -framerate 25 -pixel_format uyvy422 ^
+       -i video="GV-USB2":audio="GV-USB2 Audio" -t 10 ^
+       -c:v ffv1 -level 3 -c:a pcm_s16le test.mkv
+```
 
-### VrecordQt6
+For NTSC: `-video_size 720x480 -framerate 30000/1001`.
 
-Input mode **UVC**, UVC tab → video device **GV-USB2** (choosing it selects the audio
-device **GV-USB2 Audio**), Device controls → Input **Composite** or **S-Video**. Pick the format **uyvy422**, the size **720x576** (PAL) or
-**720x480** (NTSC) and the rate **25** or **29.97**, and scan **Interlaced (top field
-first)** — measured: the stick delivers top field first for both standards. Choose the
-size rather than Auto: vrecord takes the colour tags and the aspect from the size.
+## Using the GV-USB2
 
-The same from VrecordQt6's command line (nothing saved to your settings):
+One program at a time: the stick has one USB connection, and a second program gets
+"device busy". Two windows of the same program count as two.
+
+### Vrecord Qt6
+
+[Vrecord Qt6](https://github.com/harrypm/vrecord/releases) 1.2.0 or newer.
+
+1. Set **Input Mode** to **UVC**.
+2. On the UVC tab, pick the video device **GV-USB2**. Choosing it selects the audio
+   device **GV-USB2 Audio**.
+3. Under **Device controls**, set **Input** to **Composite** or **S-Video**.
+4. For a recording, pick the format **uyvy422**, the size **720x576** (PAL) or
+   **720x480** (NTSC), the rate **25** or **29.97**, and the scan **Interlaced (top field
+   first)**. Choose the size rather than Auto: Vrecord takes the colour tags and the
+   aspect from the size.
+
+The device controls sit under the input preview. With the size and rate on **Auto** and
+**Follow the input signal** on, the preview follows a PAL / NTSC change of the source
+without a restart.
+
+The same from Vrecord's command line (nothing is saved to your settings):
 
 ```text
 Vrecord.exe --cli --scratch --set DEVICE_INPUT_CHOICE=3 ^
@@ -102,18 +163,17 @@ Vrecord.exe --cli --scratch --set DEVICE_INPUT_CHOICE=3 ^
 ### ffmpeg
 
 ```text
-ffmpeg -f dshow -list_devices true -i dummy
 ffmpeg -f dshow -list_options true -i video="GV-USB2"
 ffmpeg -f dshow -video_size 720x576 -framerate 25 -pixel_format uyvy422 ^
        -i video="GV-USB2":audio="GV-USB2 Audio" ^
        -c:v ffv1 -level 3 -c:a pcm_s16le capture.mkv
 ```
 
-For NTSC: `-video_size 720x480 -framerate 30000/1001`.
+ffmpeg has no input choice: it captures from the input chosen last (see below).
 
 ### Without DirectShow
 
-`gvusb2-capture.exe` (installed next to the DLL) talks to the stick directly — useful to
+`gvusb2-capture.exe`, installed next to the DLL, talks to the stick directly. Use it to
 tell a driver problem from a DirectShow one:
 
 ```text
@@ -121,58 +181,29 @@ gvusb2-capture -t 10 -o clip.uyvy -a clip.wav
 ffplay -f rawvideo -pixel_format uyvy422 -video_size 720x576 -framerate 25 clip.uyvy
 ```
 
-### A/V sync on long tapes
+### Input, picture controls and signal
 
-The stick's audio is sampled on its own clock, not locked to the video. Measured on one
-stick against a DeckLink reference: audio starts about 14 ms after the video and drifts
-toward leading it by about 22 ppm — roughly 80 ms per hour, past the usual 40 ms
-audio-lead tolerance after about 40 minutes. Each stick (and temperature, and source
-deck) differs. For long captures, check sync at the end of the file and correct the
-audio rate in post if needed; the numbers, the reason and the correction command are in
-[WINDOWS-DRIVER.md](WINDOWS-DRIVER.md) §7. Locking the audio to the video inside the
-filter is planned.
+Composite and S-Video are inputs of the one video device, not devices of their own. The
+input and the picture controls (brightness, contrast, hue, saturation, sharpness) are
+standard DirectShow controls:
 
-### Standard changes
+- Vrecord Qt6 shows them on the UVC tab under **Device controls**. OBS and AMCap show
+  them in the device's properties.
+- They are saved for your user and used by every program.
+- A change reaches a running capture within half a second, even when another program is
+  the one capturing.
+- A program with no input choice (plain ffmpeg) uses the input chosen last.
 
-When the source changes between PAL and NTSC (locked for about 0.6 s), the filter first
-asks the application whether it takes the other frame size while running (a DirectShow
-dynamic format change, `IPin::QueryAccept`):
+**Levels are calibrated.** At the default controls (brightness 0, contrast 100, hue 0,
+saturation 128) the stick delivers Rec. 601 levels: black 16, white 235, colour bars
+within 1 to 2 codes. That holds on PAL, and on NTSC with its 7.5 IRE setup removed
+(black 16 = 7.5 IRE). The controls are trims around that, so leave them at the defaults
+unless a tape needs it. Measurements: [dev-notes/levels/](../dev-notes/levels/README.md).
 
-- **It does** (ffmpeg-ma with `-f dshow -allow_format_change 1`, which VrecordQt6's
-  preview uses): the capture switches to the new standard and runs on - about 1 s
-  without new frames, no restart, audio uninterrupted (log: "the capture switched to
-  NTSC 720x480 and runs on"). Tested 2026-12-09.
-- **It does not** (stock ffmpeg, recordings, most programs): the filter ends the capture
-  (log: "the source changed to NTSC while capturing PAL - ending the stream"), so a
-  recording stops there rather than recording a torn picture. Start it again; with the
-  size and rate on Auto it opens in the new standard.
+The signal line (locked or no signal, PAL or NTSC) is only known while something
+captures: the controls panel does not open the stick to ask.
 
-Pulling the stick out mid-capture also ends the capture instead of leaving the
-application waiting.
-
-VrecordQt6: with the UVC size and rate on Auto and "Follow the input signal" on, the
-preview follows PAL/NTSC without a restart (needs its ffmpeg-ma with vrecord patch 0102;
-with an older one it restarts the preview instead). Choosing GV-USB2 selects GV-USB2
-Audio, and Input Mode UVC shows the device controls under the input preview.
-
-### Picture controls and signal
-
-**Levels are calibrated** (2026-12-09): at the default controls (brightness 0, contrast
-100, hue 0, saturation 128) the stick delivers Rec. 601 levels - black 16, white 235,
-colour bars within 1-2 codes - on PAL, and on NTSC with its 7.5 IRE setup removed
-(black 16 = 7.5 IRE). The controls are trims around that; leave them at the defaults
-unless a tape needs it. Measurements: `dev-notes/levels/`. A brightness / contrast set
-before this calibration (to make up for it) now pushes the picture off: reset it
-(`uvc-reset` below).
-
-The input (Composite / S-Video), brightness, contrast (default 100), hue, saturation and
-sharpness are standard DirectShow
-video controls: VrecordQt6's UVC tab shows them under **Device controls** (from the build
-after 2026-12-09), and OBS / AMCap show them in the device's properties. They are saved
-for your user and used by every application, and they change a running capture within
-half a second, even when another program is the one capturing. The signal line
-(locked / no signal, PAL or NTSC) is only known while something captures: the panel does
-not open the stick to ask. From the command line:
+From Vrecord's command line:
 
 ```text
 Vrecord.exe --cli --scratch uvc-devices ";" set "UVC_VIDEO_DEVICE=GV-USB2" ";" uvc-controls
@@ -180,44 +211,77 @@ Vrecord.exe --cli --scratch uvc-devices ";" set "UVC_VIDEO_DEVICE=GV-USB2" ";" u
 Vrecord.exe --cli --scratch uvc-devices ";" set "UVC_VIDEO_DEVICE=GV-USB2" ";" uvc-reset
 ```
 
-(`--scratch` keeps vrecord's own settings file untouched, but an input or control you set
-is still saved for the device. `uvc-devices` first: it refreshes the device list, so
-the `set` finds "GV-USB2" even when the settings remember an older name.)
+`--scratch` keeps Vrecord's own settings file untouched, but an input or control you set
+is still saved for the device. `uvc-devices` comes first because it refreshes the device
+list. `uvc-reset` puts the controls back to the calibrated defaults.
+
+## Standard changes (PAL / NTSC)
+
+When the source changes between PAL and NTSC and the new signal has been locked for
+about 0.6 s, the device asks the capturing program whether it takes the other frame size
+while running (a DirectShow dynamic format change, `IPin::QueryAccept`):
+
+- **The program accepts** (Vrecord Qt6's preview, or its ffmpeg-ma with
+  `-f dshow -allow_format_change 1`): the capture switches to the new standard and runs
+  on. There is about 1 s without new frames, no restart, and the audio is uninterrupted.
+  The log says "the capture switched to NTSC 720x480 and runs on".
+- **The program does not** (stock ffmpeg, recordings, most programs): the device ends the
+  capture, so a recording stops there instead of recording a torn picture. The log says
+  "the source changed to NTSC while capturing PAL - ending the stream". Start again: with
+  the size and rate on Auto it opens in the new standard.
+
+Pulling the stick out during a capture also ends the capture, instead of leaving the
+program waiting.
+
+## A/V sync on long tapes
+
+The stick samples its audio on its own clock, not locked to the video. Measured on one
+stick against a DeckLink reference: the audio starts about 14 ms after the video and
+drifts toward leading it by about 22 ppm. That is roughly 80 ms per hour, and passes the
+usual 40 ms audio-lead tolerance after about 40 minutes. Each stick differs, and so do
+temperature and the source deck.
+
+For long captures, check sync at the end of the file and correct the audio rate
+afterwards if needed. The numbers, the reason and the correction command are in
+[WINDOWS-DRIVER.md §7](WINDOWS-DRIVER.md#7-av-timing-offset-and-drift). Locking the audio
+to the video inside the driver is planned.
+
+## Updating and uninstalling
+
+**Update:** get the newer version of this repository, close every program using the
+GV-USB2, then repeat [Step 2](#step-2-build) and [Step 3](#step-3-install-the-capture-devices).
+The installer replaces the installed files. The USB driver binding from Step 1 stays.
+
+**Uninstall:** close every program using the stick, then:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\windows\install-windows.ps1 -Uninstall
+```
+
+Add `-Machine` (elevated) if you installed for all users. This unregisters the devices
+and removes the installed folder. The libusbK / WinUSB binding from Step 1 is separate
+and stays. To remove it too, uninstall the two GV-USB2 interfaces in Device Manager with
+"Delete the driver software for this device" ticked.
 
 ## Troubleshooting
 
-The filters log to `%LOCALAPPDATA%\GV-USB2-Universal\gvusb2-dshow.log` (device opened,
-detected standard, signal state, frame and drop counts at stop, and every error).
-ffmpeg only says "Could not run graph" — the log says why.
+Start with the `-Check` report. The devices also log to
+`%LOCALAPPDATA%\GV-USB2-Universal\gvusb2-dshow.log`: device opened, detected standard,
+signal state, frame and drop counts at stop, and every error. ffmpeg only says "Could not
+run graph"; the log says why.
 
-| Log says | Do |
-|----------|----|
-| `no usable driver` | Step 1 (Zadig): libusbK on Interface 0, libusbK or WinUSB on Interface 2. `-Check` shows which one is missing or failed to start |
-| `not found (is it plugged in?)` | Plug it in; check Device Manager for "I-O DATA GV-USB2" |
-| `device busy` / `access denied` | Another program has the stick: close it. The stick serves **one program at a time**, and two Vrecord windows count as two programs (seen 2026-12-09: a second window got only "I/O error" while the first one's preview held the stick). VrecordQt6 builds from 2026-12-09 on name the holder in the preview message ("GV-USB2 is in use by ffmpeg-ma.exe (PID …), started by Vrecord.exe (PID …)"). (A build linked with stock libusb gets this on its own when the two interfaces use different drivers — see Building) |
-| nothing in the log, ffmpeg says `Could not find video device with name [GV-USB2 Composite]` | The device is called "GV-USB2" since the one-device driver (the input is chosen on the device). Choose it again in the application; an older Vrecord window still open may write the old name back to its settings |
-| `start audio: ... no usable driver` | Interface 2 still needs a driver (video works without it) |
-| `the source is 60 Hz (NTSC)` while capturing PAL | Pick 720x480 @ 29.97 (or the other way round) |
-| `NO SIGNAL on the input` | Wrong input (Composite vs S-Video) or no source playing |
+| The log or the program says | Cause and fix |
+|---|---|
+| `no usable driver` | [Step 1](#step-1-bind-the-usb-drivers): libusbK on Interface 0, WinUSB on Interface 2. `-Check` shows which one is missing or failed to start. |
+| `not found (is it plugged in?)` | Plug the stick in. Device Manager should list "I-O DATA GV-USB2". |
+| `device busy` / `access denied` / "I/O error" | Another program has the stick: close it. The stick serves one program at a time, and two Vrecord windows count as two programs. Vrecord Qt6 names the program holding it in the preview message. |
+| `device busy` with nothing else running | The build linked stock libusb. Build the patched one ([Step 2](#step-2-build)). |
+| `start audio: ... no usable driver` | Interface 2 still needs a driver. Video works without it. |
+| `the source is 60 Hz (NTSC)` while capturing PAL | Pick 720x480 at 29.97, or the other way round. |
+| `NO SIGNAL on the input` | Wrong input (Composite or S-Video), or no source playing. |
+| `Could not find video device with name [GV-USB2 Composite]`, nothing in the log | The device is called "GV-USB2"; the input is chosen on the device. An early build listed one device per input. Choose "GV-USB2" again in the program. |
+| `-Check` lists "old device still registered: GV-USB2 S-Video" | An early build registered it. Run the installer again. |
+| The installer cannot replace a file | A program still has the DLL loaded. Close every program using the GV-USB2 and run it again. |
+| The picture is too bright or too dark at the defaults | A brightness or contrast set before the levels were calibrated. Reset the controls (`uvc-reset`, or the defaults in the program's device properties). |
 
-## Building
-
-MSYS2 UCRT64 shell:
-
-```sh
-pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,libusb} patch make
-scripts/windows/build-libusb.sh build/libusb      # patched static libusb 1.0.30
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-ctest --test-dir build
-```
-
-`build-libusb.sh` downloads libusb 1.0.30 (SHA-256 checked), applies
-`packaging/windows/libusb-1.0.30-composite-subapi.patch` and builds it static. Stock
-libusb (1.0.30 and master as of 2026-12-08) opens every WinUSB-like interface once per
-driver type in use, so with libusbK on Interface 0 and WinUSB on Interface 2 it opens
-Interface 2 twice and fails "access denied". CMake picks `build/libusb` up by itself
-and warns when it links stock libusb.
-
-The DLL and the tool are linked statically (libusb, winpthread, libgcc, libstdc++):
-they need nothing from MSYS2 at run time.
+When reporting a problem, include the `-Check` output and `gvusb2-dshow.log`.

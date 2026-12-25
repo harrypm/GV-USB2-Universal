@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * gvusb2-kernel-state — write the EXACT kernel-driver register state
  * at stream start (all differing TW9910 regs from the A/B diff), then

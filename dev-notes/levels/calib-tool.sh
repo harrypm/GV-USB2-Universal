@@ -8,8 +8,8 @@
 #   e.g. calib-tool.sh out ntsc --tw 0x0c=0xdc --contrast 101
 set -u
 OUT=${1:?outdir}; SYS=${2:?pal|ntsc}; shift 2
-FF=/c/Users/user/AppData/Local/Programs/vrecord/bin/ffmpeg-ma.exe
-TOOL=/c/Users/user/AppData/Local/Temp/claude/s/763847598437/scratchpad/build-win/gvusb2-capture.exe
+FF=/c/Users/$USERNAME/AppData/Local/Programs/vrecord/bin/ffmpeg-ma.exe
+TOOL=/c/Users/$USERNAME/AppData/Local/Temp/claude/s/763847598437/scratchpad/build-win/gvusb2-capture.exe
 mkdir -p "$OUT"
 winkill() { local w; w=$(cat "/proc/$1/winpid" 2>/dev/null) || return 0; taskkill //F //PID "$w" >/dev/null 2>&1 || true; }
 if [ "$SYS" = pal ]; then size=720x576; rate=25; field=tff; else size=720x486; rate=30000/1001; field=bff; fi

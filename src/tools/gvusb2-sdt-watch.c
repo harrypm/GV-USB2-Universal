@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * gvusb2-sdt-watch — monitor SDT (0x1c) during streaming; if it
  * transitions from 0x97 to 0x17 (bit 7 clears — suspected PAL->NTSC

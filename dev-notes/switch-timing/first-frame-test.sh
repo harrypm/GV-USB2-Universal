@@ -4,9 +4,9 @@
 # decoder and starts). usage: first-frame-test.sh LABEL
 set -u
 LABEL=${1:?label}
-AB=/c/Users/user/AppData/Local/Temp/claude/s/763847598437/scratchpad/ab
+AB=/c/Users/$USERNAME/AppData/Local/Temp/claude/s/763847598437/scratchpad/ab
 OUT=$AB/$LABEL; mkdir -p "$OUT"; cd "$OUT" || exit 1
-FF=/c/Users/user/AppData/Local/Programs/vrecord/bin/ffmpeg-ma.exe
+FF=/c/Users/$USERNAME/AppData/Local/Programs/vrecord/bin/ffmpeg-ma.exe
 winkill() { local w; w=$(cat "/proc/$1/winpid" 2>/dev/null) || return 0; taskkill //F //PID "$w" >/dev/null 2>&1 || true; }
 P=
 play() {

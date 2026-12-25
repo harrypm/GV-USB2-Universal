@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Is a GV-USB2 plugged in? Checked once a second from libusb's device list
 // (which libusb's macOS backend keeps current from IOKit notifications), so the

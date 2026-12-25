@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * gvusb2-capture — capture raw frames from the GV-USB2 to a file or
  * stdout, with periodic streaming statistics.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+"""SPDX-License-Identifier: GPL-3.0-or-later
 
 ASCII rendering of the luma plane of one raw YUYV frame — lets you
 "see" a headerless capture in a terminal without a player, plus

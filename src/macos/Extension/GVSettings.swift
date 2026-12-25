@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The camera's settings, kept by the extension between runs (its sandbox's
 // user defaults): the input, the decoder controls and the last standard seen,

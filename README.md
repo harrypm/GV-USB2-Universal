@@ -6,9 +6,9 @@ ordinary capture device on each system, so capture software gets its 4:2:2 pictu
 untouched, with the 48 kHz audio.
 
 > **Capture app: [Vrecord Qt6](https://github.com/harrypm/vrecord).** Vrecord Qt6 is the
-> first-party capture application for this driver: open source, for Windows, macOS and
-> Linux, developed and tested alongside it. It shows the stick's own controls (input,
-> standard, picture, signal) next to the preview.
+> first-party capture application for this driver. It is open source and has native
+> support for the driver on all three systems: Linux, Windows and macOS. It shows the
+> stick's own controls (input, standard, picture, signal) next to the preview.
 > [Capture with Vrecord Qt6](#capture-with-vrecord-qt6) ·
 > [Download Vrecord Qt6](https://github.com/harrypm/vrecord/releases)
 
@@ -19,7 +19,7 @@ untouched, with the 48 kHz audio.
 | **Linux** | Kernel driver: a V4L2 video device and an ALSA audio card, installed with DKMS | Stable. Tested on Linux Mint 21.3, kernel 5.15, x86_64 | [Install](docs/INSTALL-LINUX.md) · [How it works](docs/LINUX-DRIVER.md) |
 | **Windows** | DirectShow capture devices **GV-USB2** and **GV-USB2 Audio** | Working on real hardware. Tested on Windows 10 (build 19045) | [Install](docs/INSTALL-WINDOWS.md) · [How it works](docs/WINDOWS-DRIVER.md) |
 | **macOS** | `gvusb2-capture`: capture with no driver install, used directly by Vrecord Qt6 | Working. Tested on macOS 15.8.2, Apple Silicon | [Install](docs/INSTALL-MACOS.md) · [How it works](docs/MACOS-DRIVER.md) |
-| | **GV-USB2** camera for every application (Core Media I/O camera extension) | Written and tested against the stick. Not yet tested installed: signing it needs a paid Apple Developer Program team | [Install](docs/INSTALL-MACOS.md#2-the-gv-usb2-camera) |
+| | **GV-USB2** camera for every application (Core Media I/O camera extension) | Written and tested against the stick. Not yet tested installed: signing it needs a paid Apple Developer Program team | [Install](docs/INSTALL-MACOS.md#the-gv-usb2-camera) |
 
 There are no prebuilt packages yet. Each system builds from this repository, see
 [Install](#install).
@@ -28,8 +28,9 @@ There are no prebuilt packages yet. Each system builds from this repository, see
 
 [Vrecord Qt6](https://github.com/harrypm/vrecord) is open-source capture software for
 videotape transfer: live input preview, scopes, level meters, and recording to
-preservation formats. It is the application this driver is developed and tested with on
-all three systems. GV-USB2 support is in **Vrecord Qt6 1.2.0 and newer**:
+preservation formats. It has **native support for this driver on Linux, Windows and
+macOS**, and it is the application the driver is developed and tested with. The support
+is in **Vrecord Qt6 1.2.0 and newer**:
 [releases](https://github.com/harrypm/vrecord/releases).
 
 With the GV-USB2, Vrecord Qt6 gives you:
@@ -50,12 +51,13 @@ Setup, per system:
 
 | System | In Vrecord Qt6 | Steps |
 |---|---|---|
-| Linux | Input Mode **UVC**, video device **GV-USB2**, audio device **GVUSB2** | [INSTALL-LINUX.md](docs/INSTALL-LINUX.md#vrecordqt6) |
-| Windows | Input Mode **UVC**, video device **GV-USB2** (choosing it selects **GV-USB2 Audio**) | [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md#vrecordqt6) |
-| macOS | Input Mode **UVC**, **GV-USB2** and **GV-USB2 Audio**. Vrecord Qt6 runs `gvusb2-capture` itself: no driver, no admin password, no Apple Developer membership | [INSTALL-MACOS.md](docs/INSTALL-MACOS.md#in-vrecord-no-extension-needed) |
+| Linux | Input Mode **UVC**, video device **GV-USB2**, audio device **GVUSB2** | [INSTALL-LINUX.md](docs/INSTALL-LINUX.md#vrecord-qt6) |
+| Windows | Input Mode **UVC**, video device **GV-USB2** (choosing it selects **GV-USB2 Audio**) | [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md#vrecord-qt6) |
+| macOS | Input Mode **UVC**, **GV-USB2** and **GV-USB2 Audio**. Vrecord Qt6 runs `gvusb2-capture` itself: no driver, no admin password, no Apple Developer membership | [INSTALL-MACOS.md](docs/INSTALL-MACOS.md#vrecord-qt6) |
 
 On macOS, Vrecord Qt6's packages do not include `gvusb2-capture` yet: build it
-([Install](#macos)) and put it where Vrecord Qt6 looks for its tools, as the guide says.
+([Install](#macos)) and copy it to where Vrecord Qt6 looks for its tools, as the
+[guide](docs/INSTALL-MACOS.md#vrecord-qt6) shows.
 
 Vrecord Qt6 is a separate project with its own licence and issue tracker.
 
@@ -114,8 +116,8 @@ extension (Xcode and a paid developer team):
 ## Other capture software
 
 - **Linux**: any V4L2 + ALSA program. The guide has settings for ffmpeg and OBS Studio.
-- **Windows**: tested with ffmpeg (`-f dshow`) and Vrecord Qt6. Other DirectShow programs
-  (OBS, AmaRecTV, VirtualDub) list the same two devices.
+- **Windows**: any DirectShow program. Tested with Vrecord Qt6 and ffmpeg (`-f dshow`);
+  OBS, AmaRecTV and VirtualDub list the same two devices.
 - **macOS**: `gvusb2-capture` writes raw UYVY or a live Matroska stream (`--mkv`) to a
   file or a pipe, for ffmpeg and scripts.
 
@@ -265,11 +267,16 @@ Details and links: [docs/research/existing-drivers.md](docs/research/existing-dr
 
 ## License
 
-Dual-licensed under **BSD 3-Clause OR GPL-2.0-only**, at your choice. Every source file
-carries `SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause`. This mirrors
-[Isaac-Lozano/GV-USB2-Driver](https://github.com/Isaac-Lozano/GV-USB2-Driver), from which
-this project's device protocol documentation derives. See [LICENSE](LICENSE) and
-[LICENSE.gpl](LICENSE.gpl).
+**GNU General Public License, version 3 or later** (`GPL-3.0-or-later`). See
+[LICENSE](LICENSE).
+
+The Linux kernel driver in `src/linux/` is **GPL version 2 or later**
+(`GPL-2.0-or-later`, [src/linux/LICENSE](src/linux/LICENSE)): the Linux kernel is GPL
+version 2 and does not load modules that are GPL version 3 only. Each source file names
+its licence in an `SPDX-License-Identifier` line.
+
+Where the device protocol comes from, and the third-party software in the builds:
+[NOTICE](NOTICE).
 
 ## Acknowledgments
 

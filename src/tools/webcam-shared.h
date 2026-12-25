@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * webcam-shared.h — mode set, frame transform, and sink code shared
  * between gvusb2-webcam (userspace capture) and gvusb2-webcam-kernel

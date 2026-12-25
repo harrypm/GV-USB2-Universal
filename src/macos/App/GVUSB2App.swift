@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // GV-USB2 for macOS: installs the camera extension, sets the camera's input
 // and picture controls, previews it. Applications capture from the "GV-USB2"

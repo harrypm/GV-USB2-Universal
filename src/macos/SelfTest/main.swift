@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // gvusb2-cmio-selftest: the camera extension's capture path (GVDevice +
 // GVFrameStream: libgvusb2 -> CVPixelBuffer -> CMSampleBuffer) run outside the

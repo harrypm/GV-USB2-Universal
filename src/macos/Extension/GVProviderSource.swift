@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The extension's provider: offers the "GV-USB2" camera while a stick is
 // plugged in (GVPresence) and withdraws it when the stick is pulled.

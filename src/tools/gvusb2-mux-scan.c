@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * gvusb2-mux-scan — diagnostic: try every TW9910 INFORM input-mux
  * combination against the live signal and report which one carries

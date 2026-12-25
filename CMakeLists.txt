@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # GV-USB2-Universal — CMake build for the userspace parts: libgvusb2, the
 # portable tools and the offline tests, plus (Windows) the DirectShow

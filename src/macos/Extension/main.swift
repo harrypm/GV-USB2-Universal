@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // GV-USB2 camera extension: makes the I-O DATA GV-USB2 a camera every macOS
 // application can use (Core Media I/O camera extension, macOS 12.3+). Runs

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Create the v4l2loopback device used by gvusb2-webcam.
 # Needs root once (to load the module); the device node itself is

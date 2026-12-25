@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // gvusb2-cmio-harness: the camera extension's own provider, device and stream
 // code (all of Extension/ but the service start in main.swift) driven the way

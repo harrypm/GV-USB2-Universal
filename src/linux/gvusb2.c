@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * gvusb2 — native V4L2 driver for the I-O DATA GV-USB2 analog capture
  * stick (USB 04bb:0532: STK1150 bridge + TW9910 decoder at I2C 0x44).
@@ -1995,4 +1995,4 @@ module_usb_driver(gvusb2_driver);
 
 MODULE_DESCRIPTION("I-O DATA GV-USB2 analog video capture (native V4L2)");
 MODULE_AUTHOR("GV-USB2-Universal contributors; based on work by Isaac Lozano");
-MODULE_LICENSE("Dual BSD/GPL");
+MODULE_LICENSE("GPL");

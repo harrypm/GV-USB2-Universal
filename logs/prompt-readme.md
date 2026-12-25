@@ -1293,7 +1293,7 @@ Open (needs harrypm):
 ### "commit and push to my local git server" / "commit and push to my gh then" (2026-12-10)
 - Committed on macos-port: 3244888 (gvusb2-capture exact --frames), 9a19977 (macOS
   port: Makefile, src/macos), 7668eee (docs, session log). Local.xcconfig not committed.
-- Local Forgejo (http://LAN address:3030, from the runner's .runner): reachable, but
+- Local Forgejo (LAN address, from the runner's .runner): reachable, but
   sign-in required and no stored credentials; SSH on port 22 is the host's, key refused.
   Not pushed there.
 - Pushed to GitHub: `git push -u origin macos-port` (new branch, tracks origin); then
@@ -1397,3 +1397,45 @@ link Vrecord QT6. as it's first party supported capture app"
   driver that has the VBI frame mode"; no pushed branch of this repository has it.
 - Not done here: no push, master not moved, vrecord's README not changed (this
   repository is private, a link from the public vrecord README would not open).
+
+### Follow-up - "GPL V3" / "Vrecord already has native support for the driver on all three platforms" / "keep the logs and development notes, scrub any personal information" / "clean up the wording and deployment documentation for Windows and macOS" (2026-12-25)
+
+- VBI question: parked by harrypm (other sessions are finishing it). README unchanged
+  there: "VBI lines are not captured yet".
+- Licence: GPL-3.0-or-later (the same as Vrecord Qt6). LICENSE is now the GPL version 3
+  text from gnu.org (35149 bytes, SHA-256 3972dc97...b36986). 75 SPDX lines changed from
+  `GPL-2.0-only OR BSD-3-Clause` to `GPL-3.0-or-later`; the two Info.plist copyright
+  strings follow.
+  The kernel driver cannot be GPL version 3 only: the kernel accepts MODULE_LICENSE
+  "GPL", "GPL v2" and the dual forms, and refuses its GPL-only symbols (videobuf2, USB,
+  ALSA) to anything else. So src/linux is `GPL-2.0-or-later` (2 SPDX lines),
+  MODULE_LICENSE("GPL"), with the version 2 text as src/linux/LICENSE (was LICENSE.gpl).
+  Not built: no Linux machine in this session. New NOTICE file: copyright, the two
+  licences, where the device protocol comes from, libusb.
+  Open for harrypm: "or later" against "only", and whether anything was copied (not
+  only register values and sequences) from the kernel's tw9910.c, which is GPL version
+  2 only.
+- Personal information, double check over every tracked file (user paths, home paths,
+  names, e-mail addresses, host names, user@host prompts, IP and MAC addresses, SIDs,
+  team IDs, signing identities, serial numbers, URLs): found the Windows and Linux user
+  name in paths (54 places in 12 files: this log, dev-notes test scripts and results,
+  WINDOWS-DRIVER.md) and one LAN address in this log. Replaced: `Users\<name>` ->
+  `Users\user`, `/home/<name>` -> `/home/user`, in the test scripts `$USERNAME` (they
+  still pass `bash -n`), the LAN address -> "LAN address". Kept: the GitHub account name
+  (it is the repository's address), the stick's serial 000000000000001 (the same on
+  every stick), the example team ID. The git history still has the old lines and the
+  commit author e-mail addresses: that needs a rewritten or fresh history before
+  publishing, not done.
+- docs/INSTALL-WINDOWS.md rewritten as an install guide in the shape of the Linux one:
+  requirements, step 1 Zadig, step 2 build, step 3 install, check, use (Vrecord Qt6,
+  ffmpeg, without DirectShow, controls), standard changes, A/V sync, update and
+  uninstall, troubleshooting. Dated status notes and build-history asides removed or
+  turned into troubleshooting rows; the facts are the same.
+- docs/INSTALL-MACOS.md rewritten the same way: requirements, build, check, Vrecord Qt6
+  (with where to put gvusb2-capture), command-line capture, device controls (table), the
+  camera extension, troubleshooting, test tools.
+- docs/INSTALL-LINUX.md: already in that shape. Added the clone line and the Vrecord Qt6
+  link and version.
+- README: Vrecord Qt6 "has native support for this driver on Linux, Windows and macOS";
+  licence section; links follow the guides' new headings.
+- Checked: 90 links in the README and the three guides (files and heading anchors).

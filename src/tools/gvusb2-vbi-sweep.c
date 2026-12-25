@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * gvusb2-vbi-sweep — sweep the STK1150 bridge VBI control register
  * (0x0103) while streaming, measuring delivered content lines and

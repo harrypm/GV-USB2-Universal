@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * tool-common.h — status reporting shared by the libgvusb2 front-end
  * tools (gvusb2-capture, gvusb2-webcam). Header-only, all static.

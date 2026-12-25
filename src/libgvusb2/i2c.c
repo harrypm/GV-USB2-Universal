@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * The STK1150 exposes an I2C master block at bridge regs 0x0200-0x0209.
  * Port of gvusb2-i2c.c from Isaac-Lozano/GV-USB2-Driver, with one fix:

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // gvusb2-dshow: the capture source filter (video or audio) and its single
 // output pin. Written against the raw COM interfaces (no DirectShow base

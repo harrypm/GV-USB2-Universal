@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * gvusb2-webcam — feed GV-USB2 frames into a virtual camera so the
  * capture stick appears as a normal webcam to every V4L2 application

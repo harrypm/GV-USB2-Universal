@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * gvusb2-std-transition — test whether the kernel's NTSC-then-PAL
  * standard sequence (probe default NTSC + v4l2-ctl user override to

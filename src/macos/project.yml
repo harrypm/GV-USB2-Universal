@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # GV-USB2 for macOS: XcodeGen spec for GVUSB2.xcodeproj.
 #   brew install xcodegen libusb

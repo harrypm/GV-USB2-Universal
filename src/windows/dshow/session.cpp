@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // gvusb2-dshow: the process's open GV-USB2 (see session.h).
 #include "session.h"

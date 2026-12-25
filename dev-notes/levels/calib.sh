@@ -9,7 +9,7 @@
 # usage: calib.sh OUTDIR [pal|ntsc|both]
 set -u
 OUT=${1:?outdir}; WHICH=${2:-both}
-FF=/c/Users/user/AppData/Local/Programs/vrecord/bin/ffmpeg-ma.exe
+FF=/c/Users/$USERNAME/AppData/Local/Programs/vrecord/bin/ffmpeg-ma.exe
 mkdir -p "$OUT"
 winkill() { local w; w=$(cat "/proc/$1/winpid" 2>/dev/null) || return 0; taskkill //F //PID "$w" >/dev/null 2>&1 || true; }
 P=

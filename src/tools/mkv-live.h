@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * mkv-live.h — a live Matroska stream of the stick's picture and sound,
  * for gvusb2-capture --mkv. Header-only, all static.

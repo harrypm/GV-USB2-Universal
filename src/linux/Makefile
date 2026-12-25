@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Native V4L2 kernel driver for the GV-USB2.
 #
 #   make            build gvusb2.ko for the running kernel

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Logging: the unified log, subsystem "gvusb2" (read it with
 //   log stream --predicate 'subsystem == "gvusb2"' --level info

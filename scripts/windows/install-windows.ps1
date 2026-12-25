@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+# SPDX-License-Identifier: GPL-3.0-or-later
 <#
 .SYNOPSIS
   Install, check or remove the GV-USB2 DirectShow capture filters on Windows.

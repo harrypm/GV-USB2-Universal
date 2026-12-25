@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * Offline tests for webcam-shared.h: mode lookup, frame transform
  * (640-wide scaling, black tail for VBI-pending heights) and the

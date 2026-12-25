@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The camera's video stream: two formats (PAL first, then NTSC; see
 // GVVideoMode), the active one chosen by the client, and the custom

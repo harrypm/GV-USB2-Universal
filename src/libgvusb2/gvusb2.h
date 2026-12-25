@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * libgvusb2 - userspace capture core for the I-O DATA GV-USB2
  * (USB 04bb:0532, STK1150 bridge + TW9910 video decoder).

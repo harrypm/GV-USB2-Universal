@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * gvusb2-sdt-scan — diagnostic: scan TW9910 SDT (Standard Selection,
  * reg 0x1c) values against the live signal. The upstream drivers

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause
+"""SPDX-License-Identifier: GPL-3.0-or-later
 
 Numeric sanity analysis for raw packed-4:2:2 captures (headerless).
 
