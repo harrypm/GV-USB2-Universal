@@ -2,8 +2,8 @@
 
 Open-source driver for the **I-O DATA GV-USB2** analog video capture stick (composite and
 S-Video in, stereo line audio) on **Linux, Windows and macOS**. It makes the stick an
-ordinary capture device on each system, so capture software gets its 4:2:2 picture
-untouched, with the 48 kHz audio.
+ordinary capture device on each system, so capture software gets its 8-bit 4:2:2 UYVY picture
+untouched, with the 48 kHz 16-bit audio.
 
 > **Capture app: [Vrecord Qt6](https://github.com/harrypm/vrecord).** Vrecord Qt6 is the
 > first-party capture application for this driver. It is open source and has native
