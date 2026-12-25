@@ -47,7 +47,8 @@ TOOLS += gvusb2-tune gvusb2-mux-scan gvusb2-sdt-scan gvusb2-sdt-watch \
 
 TOOL_OBJS = $(TOOLS:%=src/tools/%.o)
 
-TESTS     = tests/test-assembler tests/test-webcam-shared tests/test-avlock
+TESTS     = tests/test-assembler tests/test-webcam-shared tests/test-avlock \
+            tests/test-audio-lock
 
 ifeq ($(UNAME_S),Darwin)
 TOOLS := $(filter-out gvusb2-webcam gvusb2-webcam-kernel gvusb2-tune gvusb2-kattach,$(TOOLS))

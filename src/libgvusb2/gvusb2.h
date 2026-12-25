@@ -103,11 +103,17 @@ typedef void (*gvusb2_frame_cb)(uint8_t *frame, size_t frame_len, void *user);
  * gap-free timestamps uses seq x frame period; a jump in seq is a real
  * loss. Delivered only whole frames (both fields), first in time on the
  * even (top) rows.
+ *
+ * 't_ns' is when the frame's last packet was on the bus, on the clock of
+ * gvusb2_now_ns(): the completion time of the USB transfer that carried
+ * it, taken back by the packets that followed it in that transfer. It does
+ * not depend on when the callback runs. 0 = not known.
  */
 typedef struct {
     uint8_t  *data;       /* packed UYVY, valid during the callback */
     size_t    len;
     uint64_t  seq;
+    int64_t   t_ns;
 } gvusb2_frame;
 
 typedef void (*gvusb2_frame_ex_cb)(const gvusb2_frame *f, void *user);
@@ -200,6 +206,12 @@ typedef struct {
                               start, counting silence filled in for lost
                               packets and data lost to overruns: pos /
                               48000 is the chunk's place in time */
+    int64_t        t_ns;   /* when the chunk's last sample was on the bus,
+                              on the clock of gvusb2_now_ns() (transfer
+                              completion time, taken back by the samples
+                              that followed); 0 = not known. With the
+                              audio lock on: that of the input the chunk
+                              was completed from */
 } gvusb2_audio_chunk;
 
 typedef void (*gvusb2_audio_cb)(const gvusb2_audio_chunk *a, void *user);
@@ -227,6 +239,55 @@ int  gvusb2_audio_start(gvusb2_ctx *ctx, size_t chunk_bytes,
 int  gvusb2_audio_stop(gvusb2_ctx *ctx);
 int  gvusb2_has_audio(const gvusb2_ctx *ctx);   /* audio interface found */
 void gvusb2_get_audio_stats(const gvusb2_ctx *ctx, gvusb2_audio_stats *out);
+
+/*
+ * Audio locked to the video clock (docs/AV-LOCK.md). The stick samples
+ * audio on its own crystal while the picture follows the source, so their
+ * counts drift apart. With the lock on, the library converts the audio so
+ * that a frame period carries its nominal number of samples (PAL 1920,
+ * NTSC 1601.6): the chunks' 'pos' then runs on the video clock and a
+ * consumer that counts samples stays in sync with one that counts frames.
+ *
+ *   RESAMPLE  interpolates at a slowly varying ratio near 1
+ *   SLIP      keeps every sample as captured, and drops or repeats one
+ *             when the clocks have moved a whole sample apart
+ *
+ * Off by default. Set before gvusb2_audio_start() (GVUSB2_ERR_BUSY while
+ * audio runs). The environment variable GVUSB2_AUDIO_LOCK (off, resample,
+ * slip) overrides it at audio start. While no video streams, and for the
+ * first seconds, the audio passes at ratio 1 (RESAMPLE and SLIP: bit for
+ * bit). Starting or stopping video does not interrupt the audio.
+ */
+typedef enum {
+    GVUSB2_AUDIO_LOCK_OFF      = 0,
+    GVUSB2_AUDIO_LOCK_RESAMPLE = 1,
+    GVUSB2_AUDIO_LOCK_SLIP     = 2,
+} gvusb2_audio_lock;
+
+int  gvusb2_audio_set_lock(gvusb2_ctx *ctx, gvusb2_audio_lock mode);
+
+typedef struct {
+    gvusb2_audio_lock mode;  /* in use (after GVUSB2_AUDIO_LOCK); OFF = the
+                                rest is 0 */
+    int      state;          /* 0 measuring the starting offset or waiting
+                                for video, 1 acquiring, 2 locked */
+    double   error_ms;       /* audio behind (+) or ahead (-) of the video
+                                clock, against the offset at the start */
+    double   ratio_ppm;      /* correction in use: the stick's audio clock
+                                against the source, (out / in - 1) x 1e6 */
+    uint64_t in_frames;      /* sample frames from the stick */
+    uint64_t out_frames;     /* sample frames converted */
+    uint64_t slips;          /* SLIP: samples dropped or repeated */
+    uint64_t resyncs;        /* times the offset jumped by more than 0.5 s
+                                and was taken anew */
+} gvusb2_audio_lock_stats;
+
+/* While audio runs, the present state; after a stop, the last one. */
+void gvusb2_get_audio_lock_stats(const gvusb2_ctx *ctx,
+                                 gvusb2_audio_lock_stats *out);
+
+/* The monotonic clock of the t_ns fields, nanoseconds. */
+int64_t gvusb2_now_ns(void);
 
 /*
  * Health check for a running stream; call periodically from the app.

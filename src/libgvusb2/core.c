@@ -43,6 +43,26 @@ uint64_t gvusb2_now_ms(void)
 #endif
 }
 
+int64_t gvusb2_now_ns(void)
+{
+#ifdef _WIN32
+    static LARGE_INTEGER freq;   /* constant once read */
+    LARGE_INTEGER n;
+
+    if (!freq.QuadPart)
+        QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&n);
+    return (int64_t)(n.QuadPart / freq.QuadPart) * 1000000000LL +
+           (int64_t)(n.QuadPart % freq.QuadPart) * 1000000000LL /
+               freq.QuadPart;
+#else
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000000LL + (int64_t)ts.tv_nsec;
+#endif
+}
+
 void gvusb2_set_err(gvusb2_ctx *c, const char *fmt, ...)
 {
     va_list ap;
@@ -206,6 +226,11 @@ static int discover_interfaces(gvusb2_ctx *c)
                     ep->wMaxPacketSize == GVUSB2_VIDEO_WMAXPKT) {
                     c->video_if = i;
                     c->video_alt = a;
+                    /* high speed: a packet every 2^(bInterval - 1)
+                     * microframes of 125 us */
+                    c->video_pkt_ns = 125000LL <<
+                        (ep->bInterval >= 1 && ep->bInterval <= 4
+                             ? ep->bInterval - 1 : 0);
                 } else if (addr == GVUSB2_EP_AUDIO &&
                            ep->wMaxPacketSize == GVUSB2_AUDIO_WMAXPKT) {
                     c->audio_if = i;

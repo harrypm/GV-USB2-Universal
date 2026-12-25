@@ -243,8 +243,20 @@ temperature and the source deck.
 
 For long captures, check sync at the end of the file and correct the audio rate
 afterwards if needed. The numbers, the reason and the correction command are in
-[WINDOWS-DRIVER.md §7](WINDOWS-DRIVER.md#7-av-timing-offset-and-drift). Locking the audio
-to the video inside the driver is planned.
+[WINDOWS-DRIVER.md §7](WINDOWS-DRIVER.md#7-av-timing-offset-and-drift).
+
+**Experimental: lock the audio to the video.** The driver can convert the audio to the
+video clock while capturing, so the two do not drift apart. It is off by default: it
+has been tested in simulation only, not yet measured on a stick. To turn it on:
+
+```powershell
+reg add "HKCU\Software\GV-USB2-Universal" /v AudioLock /t REG_DWORD /d 1 /f
+```
+
+To turn it off again, the same with `/d 0`. It takes effect the next time a capture
+starts. `gvusb2-dshow.log` then shows `lock to the video clock: resample` and, about
+23 s into the capture, `audio lock: locked` with the correction in ppm. Details:
+[AV-LOCK.md](AV-LOCK.md).
 
 ## Updating and uninstalling
 

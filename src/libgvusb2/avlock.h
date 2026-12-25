@@ -15,8 +15,9 @@
  * out). At every audio chunk the two lines give the audio's distance from
  * the video; a slow PI loop turns that into the conversion ratio.
  *
- * Pure arithmetic: no USB, no threads, no clock of its own. Not wired into
- * a capture path yet; tests/test-avlock.c drives it with simulated clocks.
+ * Pure arithmetic: no USB, no threads, no clock of its own. libgvusb2 runs
+ * it when asked to (gvusb2_audio_set_lock(), audio.c); tests/test-avlock.c
+ * drives it with simulated clocks.
  *
  * Not thread-safe: the caller serialises gvusb2_avlock_video() and
  * gvusb2_avlock_audio() (they come from two threads in libgvusb2).
@@ -74,6 +75,15 @@ void gvusb2_avlock_free(gvusb2_avlock *a);
  * frame ended on the bus, the tighter the lock (see the test's results).
  */
 void gvusb2_avlock_video(gvusb2_avlock *a, uint64_t seq, int64_t t_ns);
+
+/*
+ * The video stream stopped, or starts again (seq counts from 0 again,
+ * perhaps at another frame rate). The ratio in use is held; when frames
+ * and audio both arrive again the offset is measured anew, as at the
+ * start. The audio goes on without a break.
+ */
+void gvusb2_avlock_video_reset(gvusb2_avlock *a, unsigned fps_num,
+                               unsigned fps_den);
 
 /*
  * An audio chunk arrived: 'frames' stereo S16 frames at sample position

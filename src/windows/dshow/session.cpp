@@ -26,6 +26,18 @@ static std::string fmt(const char *what, int code, gvusb2_ctx *ctx)
     return b;
 }
 
+const char *lockName(gvusb2_audio_lock mode)
+{
+    return mode == GVUSB2_AUDIO_LOCK_RESAMPLE ? "resample"
+           : mode == GVUSB2_AUDIO_LOCK_SLIP   ? "slip"
+                                              : "off";
+}
+
+const char *lockState(int state)
+{
+    return state == 2 ? "locked" : state == 1 ? "acquiring" : "measuring / no video";
+}
+
 std::shared_ptr<Session> Session::acquire(std::string *err, int *code)
 {
     std::lock_guard<std::mutex> lk(g_session_mutex);
@@ -207,14 +219,26 @@ int Session::startAudio(size_t chunk_bytes, gvusb2_audio_cb cb, void *user, std:
         *err = "audio already running";
         return GVUSB2_ERR_BUSY;
     }
+    const DWORD want = readSetting(L"AudioLock", 0);
+    gvusb2_audio_set_lock(ctx_, want == 1   ? GVUSB2_AUDIO_LOCK_RESAMPLE
+                                : want == 2 ? GVUSB2_AUDIO_LOCK_SLIP
+                                            : GVUSB2_AUDIO_LOCK_OFF);
     int r = gvusb2_audio_start(ctx_, chunk_bytes, cb, user);
     if (r) {
         *err = fmt("start audio", r, ctx_);
         return r;
     }
     audio_ = true;
-    log("audio started (48 kHz, 16-bit, stereo, %u-byte chunks)", (unsigned)chunk_bytes);
+    gvusb2_audio_lock_stats ls;
+    gvusb2_get_audio_lock_stats(ctx_, &ls);
+    log("audio started (48 kHz, 16-bit, stereo, %u-byte chunks; lock to the video clock: %s)",
+        (unsigned)chunk_bytes, lockName(ls.mode));
     return GVUSB2_OK;
+}
+
+void Session::audioLock(gvusb2_audio_lock_stats *out)
+{
+    gvusb2_get_audio_lock_stats(ctx_, out);
 }
 
 int Session::health()
@@ -244,6 +268,14 @@ void Session::stopAudio()
     log("audio stopped: bytes=%llu iso_err=%llu overruns=%llu odd=%llu",
         (unsigned long long)st.bytes, (unsigned long long)st.iso_errors,
         (unsigned long long)st.overruns, (unsigned long long)st.odd_packets);
+    gvusb2_audio_lock_stats ls;
+    gvusb2_get_audio_lock_stats(ctx_, &ls);
+    if (ls.mode != GVUSB2_AUDIO_LOCK_OFF)
+        log("audio lock (%s) at the stop: %s, ratio %+.1f ppm, error %+.3f ms, in=%llu out=%llu "
+            "frames, slips=%llu, resyncs=%llu",
+            lockName(ls.mode), lockState(ls.state), ls.ratio_ppm, ls.error_ms,
+            (unsigned long long)ls.in_frames, (unsigned long long)ls.out_frames,
+            (unsigned long long)ls.slips, (unsigned long long)ls.resyncs);
 }
 
 }  // namespace gv

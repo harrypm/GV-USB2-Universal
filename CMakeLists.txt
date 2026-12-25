@@ -92,6 +92,12 @@ target_compile_options(test-avlock PRIVATE -Wall -Wextra)
 target_link_libraries(test-avlock PRIVATE gvusb2)
 target_link_options(test-avlock PRIVATE ${GVUSB2_STATIC_LINK})
 add_test(NAME avlock COMMAND test-avlock)
+add_executable(test-audio-lock tests/test-audio-lock.c)
+target_compile_definitions(test-audio-lock PRIVATE _GNU_SOURCE)
+target_compile_options(test-audio-lock PRIVATE -Wall -Wextra)
+target_link_libraries(test-audio-lock PRIVATE gvusb2)
+target_link_options(test-audio-lock PRIVATE ${GVUSB2_STATIC_LINK})
+add_test(NAME audio-lock COMMAND test-audio-lock)
 
 # ------------------------------------------------- Windows DirectShow DLL
 if(WIN32)

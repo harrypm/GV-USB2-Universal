@@ -691,6 +691,8 @@ void CapturePin::monitorLoop(std::shared_ptr<Session> s)
 {
     const bool video = filter_->kind() == Kind::Video;
     int mismatches = 0;
+    // audio, lock on: its state in the log when it changes and every 5 min
+    int lockSeen = -1, lockPolls = 0;
     // the controls as applied: changes another process saves are written
     // to the decoder within one poll
     ControlValues applied = loadControls();
@@ -714,8 +716,21 @@ void CapturePin::monitorLoop(std::shared_ptr<Session> s)
             endStream(HRESULT_FROM_WIN32(ERROR_DEVICE_NOT_CONNECTED));
             break;
         }
-        if (!video)
+        if (!video) {
+            gvusb2_audio_lock_stats lk;
+            s->audioLock(&lk);
+            if (lk.mode != GVUSB2_AUDIO_LOCK_OFF &&
+                (lk.state != lockSeen || ++lockPolls >= 1500)) {
+                log("audio lock: %s, ratio %+.1f ppm, error %+.3f ms, in=%llu out=%llu frames, "
+                    "slips=%llu, resyncs=%llu",
+                    lockState(lk.state), lk.ratio_ppm, lk.error_ms,
+                    (unsigned long long)lk.in_frames, (unsigned long long)lk.out_frames,
+                    (unsigned long long)lk.slips, (unsigned long long)lk.resyncs);
+                lockSeen = lk.state;
+                lockPolls = 0;
+            }
             continue;
+        }
 
         const ControlValues now_controls = loadControls();
         if (!(now_controls == applied)) {

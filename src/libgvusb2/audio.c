@@ -16,23 +16,35 @@
  * (a lost packet becomes 1 ms of silence, so the sample count stays a
  * clock); a delivery thread hands whole chunks to the consumer, so a
  * slow consumer never stalls USB event handling (video shares it).
+ *
+ * Time: every transfer's completion time is kept with the ring, so each
+ * chunk carries the time its last sample was on the bus (t_ns), whenever
+ * the consumer gets to it.
+ *
+ * Lock (gvusb2_audio_set_lock): the delivery thread passes the chunks
+ * through avlock.c, which converts the audio to the video clock, and
+ * cuts the result into chunks of the same size.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "avlock.h"
 #include "internal.h"
 
 void gvusb2_audio_init_state(gvusb2_ctx *c)
 {
     pthread_mutex_init(&c->alock, NULL);
     pthread_cond_init(&c->acond, NULL);
+    pthread_mutex_init(&c->lk_lock, NULL);
 }
 
 void gvusb2_audio_free_state(gvusb2_ctx *c)
 {
+    gvusb2_audio_lock_close(c);
     free(c->aring);
     c->aring = NULL;
+    pthread_mutex_destroy(&c->lk_lock);
     pthread_cond_destroy(&c->acond);
     pthread_mutex_destroy(&c->alock);
 }
@@ -53,7 +65,7 @@ void gvusb2_get_audio_stats(const gvusb2_ctx *c, gvusb2_audio_stats *out)
 /* ring (alock held)                                                  */
 /* ------------------------------------------------------------------ */
 
-static void ring_put(gvusb2_ctx *c, const uint8_t *src, size_t n)
+void gvusb2_audio_ring_put(gvusb2_ctx *c, const uint8_t *src, size_t n)
 {
     if (n > GVUSB2_AUD_RING - c->afill) {
         /* consumer more than ~1 s behind: drop this packet, keep time */
@@ -102,6 +114,8 @@ static void ring_put(gvusb2_ctx *c, const uint8_t *src, size_t n)
 static void LIBUSB_CALL aud_cb(struct libusb_transfer *t)
 {
     gvusb2_ctx *c = (gvusb2_ctx *)t->user_data;
+    /* the transfer completed with its last packet (see stream.c) */
+    const int64_t now = gvusb2_now_ns();
     int i, retry, resubmitted = 0;
 
     if (t->status == LIBUSB_TRANSFER_COMPLETED ||
@@ -117,7 +131,7 @@ static void LIBUSB_CALL aud_cb(struct libusb_transfer *t)
 
             if (whole_lost || d->status != LIBUSB_TRANSFER_COMPLETED) {
                 c->astats.iso_errors++;
-                ring_put(c, NULL, GVUSB2_AUD_PKT_BYTES);
+                gvusb2_audio_ring_put(c, NULL, GVUSB2_AUD_PKT_BYTES);
                 continue;
             }
             len = d->actual_length;
@@ -133,8 +147,11 @@ static void LIBUSB_CALL aud_cb(struct libusb_transfer *t)
              */
             if (len % GVUSB2_AUDIO_FRAME)
                 c->astats.odd_packets++;
-            ring_put(c, t->buffer + (size_t)i * GVUSB2_AUD_PKT_SIZE, len);
+            gvusb2_audio_ring_put(c,
+                                  t->buffer + (size_t)i * GVUSB2_AUD_PKT_SIZE,
+                                  len);
         }
+        c->a_t_ns = now;
         if (c->afill >= c->achunk)
             pthread_cond_signal(&c->acond);
         pthread_mutex_unlock(&c->alock);
@@ -254,6 +271,85 @@ static int adc_init(gvusb2_ctx *c)
 /* delivery thread                                                    */
 /* ------------------------------------------------------------------ */
 
+int gvusb2_audio_take(gvusb2_ctx *c, uint8_t *buf, gvusb2_audio_chunk *a)
+{
+    size_t tail, first;
+
+    if (c->afill < c->achunk)
+        return 0;
+    tail = (c->ahead + GVUSB2_AUD_RING - c->afill) % GVUSB2_AUD_RING;
+    first = GVUSB2_AUD_RING - tail;
+    if (first > c->achunk)
+        first = c->achunk;
+    memcpy(buf, c->aring + tail, first);
+    memcpy(buf + first, c->aring, c->achunk - first);
+    c->afill -= c->achunk;
+    /* data lost to an overrun sits before this chunk in time (to
+     * within the ring's length; only a consumer stalled > 1 s
+     * causes one) */
+    c->apos += c->askip;
+    c->askip = 0;
+    a->pos = c->apos;
+    c->apos += c->achunk / GVUSB2_AUDIO_FRAME;
+    a->data = buf;
+    a->len = c->achunk;
+    /*
+     * The newest data was on the bus at a_t_ns; this chunk's last sample
+     * came before everything still queued (and before what an overrun in
+     * progress has dropped). That keeps (pos + frames, t_ns) on the
+     * stick's sample clock however late the chunk is taken.
+     */
+    a->t_ns = c->a_t_ns
+        ? c->a_t_ns - (int64_t)((uint64_t)(c->afill + c->adropped) *
+                                1000000000ull /
+                                (GVUSB2_AUDIO_RATE * GVUSB2_AUDIO_FRAME))
+        : 0;
+    return 1;
+}
+
+void gvusb2_audio_deliver(gvusb2_ctx *c, const gvusb2_audio_chunk *a)
+{
+    const size_t frames = a->len / GVUSB2_AUDIO_FRAME;
+    int first = 1;
+
+    if (!c->alk_out) {          /* lock off */
+        if (c->acb)
+            c->acb(a, c->acb_user);
+        return;
+    }
+    for (;;) {
+        const size_t room = c->alk_cap - c->alk_fill;
+        int16_t *dst = c->alk_out + c->alk_fill * GVUSB2_AUDIO_CHANNELS;
+        size_t got;
+
+        pthread_mutex_lock(&c->lk_lock);
+        got = first
+            ? gvusb2_avlock_audio(c->alk, (const int16_t *)(const void *)a->data,
+                                  frames, a->pos, a->t_ns, dst, room)
+            : gvusb2_avlock_read(c->alk, dst, room);
+        pthread_mutex_unlock(&c->lk_lock);
+        first = 0;
+        c->alk_fill += got;
+        /* the consumer asked for chunks of this size */
+        while (c->alk_fill >= frames) {
+            gvusb2_audio_chunk o;
+
+            o.data = (const uint8_t *)c->alk_out;
+            o.len = a->len;
+            o.pos = c->alk_opos;
+            o.t_ns = a->t_ns;
+            if (c->acb)
+                c->acb(&o, c->acb_user);
+            c->alk_opos += frames;
+            c->alk_fill -= frames;
+            memmove(c->alk_out, c->alk_out + frames * GVUSB2_AUDIO_CHANNELS,
+                    c->alk_fill * GVUSB2_AUDIO_FRAME);
+        }
+        if (got < room)
+            break;              /* nothing held back (after a gap) */
+    }
+}
+
 static void *aworker_fn(void *arg)
 {
     gvusb2_ctx *c = (gvusb2_ctx *)arg;
@@ -263,7 +359,6 @@ static void *aworker_fn(void *arg)
         return NULL;
     for (;;) {
         gvusb2_audio_chunk a;
-        size_t tail, first;
 
         pthread_mutex_lock(&c->alock);
         while (c->afill < c->achunk && !c->aworker_quit)
@@ -272,29 +367,146 @@ static void *aworker_fn(void *arg)
             pthread_mutex_unlock(&c->alock);
             break;
         }
-        tail = (c->ahead + GVUSB2_AUD_RING - c->afill) % GVUSB2_AUD_RING;
-        first = GVUSB2_AUD_RING - tail;
-        if (first > c->achunk)
-            first = c->achunk;
-        memcpy(buf, c->aring + tail, first);
-        memcpy(buf + first, c->aring, c->achunk - first);
-        c->afill -= c->achunk;
-        /* data lost to an overrun sits before this chunk in time (to
-         * within the ring's length; only a consumer stalled > 1 s
-         * causes one) */
-        c->apos += c->askip;
-        c->askip = 0;
-        a.pos = c->apos;
-        c->apos += c->achunk / GVUSB2_AUDIO_FRAME;
+        gvusb2_audio_take(c, buf, &a);
         pthread_mutex_unlock(&c->alock);
 
-        a.data = buf;
-        a.len = c->achunk;
-        if (c->acb)
-            c->acb(&a, c->acb_user);
+        gvusb2_audio_deliver(c, &a);
     }
     free(buf);
     return NULL;
+}
+
+/* ------------------------------------------------------------------ */
+/* lock to the video clock                                            */
+/* ------------------------------------------------------------------ */
+
+int gvusb2_audio_lock_open(gvusb2_ctx *c)
+{
+    const size_t frames = c->achunk / GVUSB2_AUDIO_FRAME;
+    const char *e = getenv("GVUSB2_AUDIO_LOCK");
+    int mode = c->alk_mode;
+    gvusb2_avlock *a;
+
+    if (e && *e) {
+        if (!strcmp(e, "resample") || !strcmp(e, "on") || !strcmp(e, "1")) {
+            mode = GVUSB2_AUDIO_LOCK_RESAMPLE;
+        } else if (!strcmp(e, "slip") || !strcmp(e, "2")) {
+            mode = GVUSB2_AUDIO_LOCK_SLIP;
+        } else if (!strcmp(e, "off") || !strcmp(e, "0")) {
+            mode = GVUSB2_AUDIO_LOCK_OFF;
+        } else {
+            gvusb2_set_err(c, "GVUSB2_AUDIO_LOCK=%s: off, resample or slip", e);
+            return GVUSB2_ERR_INVALID;
+        }
+    }
+    gvusb2_audio_lock_close(c);
+    pthread_mutex_lock(&c->lk_lock);
+    memset(&c->alk_last, 0, sizeof(c->alk_last));
+    pthread_mutex_unlock(&c->lk_lock);
+    if (mode == GVUSB2_AUDIO_LOCK_OFF)
+        return GVUSB2_OK;
+
+    a = gvusb2_avlock_new(c->fmt.fps_num > 0 ? (unsigned)c->fmt.fps_num : 25,
+                          c->fmt.fps_den > 0 ? (unsigned)c->fmt.fps_den : 1,
+                          mode == GVUSB2_AUDIO_LOCK_SLIP
+                              ? GVUSB2_AVLOCK_SLIP : GVUSB2_AVLOCK_RESAMPLE);
+    c->alk_cap = frames + gvusb2_avlock_max_out(frames);
+    c->alk_out = malloc(c->alk_cap * GVUSB2_AUDIO_FRAME);
+    if (!a || !c->alk_out) {
+        gvusb2_avlock_free(a);
+        free(c->alk_out);
+        c->alk_out = NULL;
+        gvusb2_set_err(c, "audio lock OOM");
+        return GVUSB2_ERR;
+    }
+    c->alk_fill = 0;
+    c->alk_opos = 0;
+    pthread_mutex_lock(&c->lk_lock);
+    c->alk = a;
+    c->alk_last.mode = (gvusb2_audio_lock)mode;
+    pthread_mutex_unlock(&c->lk_lock);
+    return GVUSB2_OK;
+}
+
+static void lock_stats(const gvusb2_ctx *c, gvusb2_audio_lock_stats *out)
+{
+    gvusb2_avlock_stats s;
+
+    gvusb2_avlock_get_stats(c->alk, &s);
+    out->mode = c->alk_last.mode;
+    out->state = s.state;
+    out->error_ms = s.error_ms;
+    out->ratio_ppm = s.ratio_ppm;
+    out->in_frames = s.in_frames;
+    out->out_frames = s.out_frames;
+    out->slips = s.slips;
+    out->resyncs = s.resyncs;
+}
+
+/* the delivery thread must have stopped */
+void gvusb2_audio_lock_close(gvusb2_ctx *c)
+{
+    gvusb2_avlock *a;
+
+    pthread_mutex_lock(&c->lk_lock);
+    a = c->alk;
+    if (a)
+        lock_stats(c, &c->alk_last);
+    c->alk = NULL;
+    pthread_mutex_unlock(&c->lk_lock);
+    gvusb2_avlock_free(a);
+    free(c->alk_out);
+    c->alk_out = NULL;
+    c->alk_fill = c->alk_cap = 0;
+}
+
+void gvusb2_audio_lock_frame(gvusb2_ctx *c, uint64_t seq, int64_t t_ns)
+{
+    if (!t_ns)
+        return;
+    pthread_mutex_lock(&c->lk_lock);
+    if (c->alk)
+        gvusb2_avlock_video(c->alk, seq, t_ns);
+    pthread_mutex_unlock(&c->lk_lock);
+}
+
+void gvusb2_audio_lock_video_reset(gvusb2_ctx *c)
+{
+    pthread_mutex_lock(&c->lk_lock);
+    if (c->alk)
+        gvusb2_avlock_video_reset(c->alk,
+                                  c->fmt.fps_num > 0 ? (unsigned)c->fmt.fps_num : 25,
+                                  c->fmt.fps_den > 0 ? (unsigned)c->fmt.fps_den : 1);
+    pthread_mutex_unlock(&c->lk_lock);
+}
+
+int gvusb2_audio_set_lock(gvusb2_ctx *c, gvusb2_audio_lock mode)
+{
+    if (mode != GVUSB2_AUDIO_LOCK_OFF && mode != GVUSB2_AUDIO_LOCK_RESAMPLE &&
+        mode != GVUSB2_AUDIO_LOCK_SLIP) {
+        gvusb2_set_err(c, "audio lock mode %d", (int)mode);
+        return GVUSB2_ERR_INVALID;
+    }
+    pthread_mutex_lock(&c->lock);
+    if (c->audio_on) {
+        pthread_mutex_unlock(&c->lock);
+        gvusb2_set_err(c, "audio lock: set it before the audio starts");
+        return GVUSB2_ERR_BUSY;
+    }
+    c->alk_mode = mode;
+    pthread_mutex_unlock(&c->lock);
+    return GVUSB2_OK;
+}
+
+void gvusb2_get_audio_lock_stats(const gvusb2_ctx *c,
+                                 gvusb2_audio_lock_stats *out)
+{
+    pthread_mutex_lock(&((gvusb2_ctx *)c)->lk_lock);
+    if (c->alk)
+        lock_stats(c, out);
+    else
+        *out = c->alk_last;
+    pthread_mutex_unlock(&((gvusb2_ctx *)c)->lk_lock);
 }
 
 static void worker_stop(gvusb2_ctx *c)
@@ -390,12 +602,17 @@ int gvusb2_audio_start(gvusb2_ctx *c, size_t chunk_bytes,
     c->ahead = c->afill = 0;
     c->askip = c->apos = 0;
     c->adropped = 0;
+    c->a_t_ns = 0;
     memset(&c->astats, 0, sizeof(c->astats));
     c->achunk = chunk_bytes;
     c->acb = cb;
     c->acb_user = user;
     c->aworker_quit = 0;
     pthread_mutex_unlock(&c->alock);
+
+    r = gvusb2_audio_lock_open(c);
+    if (r)
+        goto fail_alt;
 
     if (pthread_create(&c->aworker, NULL, aworker_fn, c)) {
         gvusb2_set_err(c, "pthread_create (audio delivery) failed");
@@ -431,6 +648,7 @@ int gvusb2_audio_start(gvusb2_ctx *c, size_t chunk_bytes,
 fail_worker:
     worker_stop(c);
 fail_alt:
+    gvusb2_audio_lock_close(c);
     libusb_set_interface_alt_setting(c->dh, c->audio_if, 0);
     return r;
 }
@@ -451,6 +669,7 @@ int gvusb2_audio_stop(gvusb2_ctx *c)
     drained = retire_transfers(c) == 0;
     gvusb2_events_put(c);
     worker_stop(c);
+    gvusb2_audio_lock_close(c);
     if (drained)
         free_transfers(c);
 

@@ -198,6 +198,26 @@ static void publish_status(gvusb2_ctx *ctx, int streaming,
     sc_publish(&s);
 }
 
+/* after gvusb2_audio_stop(): what the lock did, when it was on */
+static void print_audio_lock(gvusb2_ctx *ctx)
+{
+    gvusb2_audio_lock_stats lk;
+
+    gvusb2_get_audio_lock_stats(ctx, &lk);
+    if (lk.mode == GVUSB2_AUDIO_LOCK_OFF)
+        return;
+    fprintf(stderr,
+            "  audio lock (%s): %s at the end, ratio %+.1f ppm, error "
+            "%+.3f ms, in=%llu out=%llu frames, slips=%llu, resyncs=%llu\n",
+            lk.mode == GVUSB2_AUDIO_LOCK_SLIP ? "slip" : "resample",
+            lk.state == 2 ? "locked" : lk.state == 1 ? "acquiring"
+                                                     : "not locked",
+            lk.ratio_ppm, lk.error_ms,
+            (unsigned long long)lk.in_frames,
+            (unsigned long long)lk.out_frames,
+            (unsigned long long)lk.slips, (unsigned long long)lk.resyncs);
+}
+
 static void usage(FILE *f)
 {
     fprintf(f,
@@ -223,6 +243,10 @@ static void usage(FILE *f)
 "                             first) and the line input (PCM 48 kHz stereo)\n"
 "                             with timestamps - for ffmpeg -f matroska -i -\n"
 "  --no-audio                with --mkv: the picture only\n"
+"  --audio-lock off|resample|slip\n"
+"                            lock the audio to the video clock, so their\n"
+"                             counts do not drift apart (docs/AV-LOCK.md);\n"
+"                             default off, or GVUSB2_AUDIO_LOCK\n"
 "  --list                    print one line per GV-USB2 plugged in, without\n"
 "                             opening it (also while another program\n"
 "                             captures), and exit\n"
@@ -281,6 +305,7 @@ int main(int argc, char **argv)
         { "list",           no_argument,       NULL, 13  },
         { "detect",         no_argument,       NULL, 14  },
         { "no-shared",      no_argument,       NULL, 15  },
+        { "audio-lock",     required_argument, NULL, 16  },
         { "help",           no_argument,       NULL, 'h' },
         { NULL, 0, NULL, 0 },
     };
@@ -294,6 +319,7 @@ int main(int argc, char **argv)
     const char *wavpath = NULL;
     int audio_only = 0, audio_running = 0;
     int mkv = 0, no_audio = 0, list_only = 0, detect_only = 0;
+    gvusb2_audio_lock audio_lock = GVUSB2_AUDIO_LOCK_OFF;
     long want_frames = 0, want_seconds = 0, stats_interval = 5;
     /* per control (shared-controls.h order): set by an option here */
     int have[SC_COUNT] = { 0 }, have_input = 0, shared = 1;
@@ -362,6 +388,15 @@ int main(int argc, char **argv)
         case 13: list_only = 1; break;
         case 14: detect_only = 1; break;
         case 15: shared = 0; break;
+        case 16:
+            if (!strcmp(optarg, "off")) audio_lock = GVUSB2_AUDIO_LOCK_OFF;
+            else if (!strcmp(optarg, "resample")) audio_lock = GVUSB2_AUDIO_LOCK_RESAMPLE;
+            else if (!strcmp(optarg, "slip")) audio_lock = GVUSB2_AUDIO_LOCK_SLIP;
+            else {
+                fprintf(stderr, "bad --audio-lock '%s' (off, resample, slip)\n", optarg);
+                return 2;
+            }
+            break;
         case 'h': usage(stdout); return 0;
         default:  usage(stderr); return 2;
         }
@@ -530,6 +565,7 @@ int main(int argc, char **argv)
         g_mkv_on = 1;
         if (!no_audio) {
             g_mkv.audio = 1;
+            gvusb2_audio_set_lock(ctx, audio_lock);
             r = gvusb2_audio_start(ctx, 0, mkv_audio_cb, NULL);
             if (r) {
                 g_mkv.audio = 0;
@@ -564,6 +600,7 @@ int main(int argc, char **argv)
             return 1;
         }
         wav_header(g_wav, 0);
+        gvusb2_audio_set_lock(ctx, audio_lock);
         r = gvusb2_audio_start(ctx, 0, audio_cb, NULL);
         if (r) {
             fprintf(stderr, "gvusb2-capture: audio failed: %s (%s)\n",
@@ -698,6 +735,7 @@ int main(int argc, char **argv)
                 (unsigned long long)st.urb_errors,
                 (unsigned long long)as.iso_errors,
                 (unsigned long long)as.overruns);
+        print_audio_lock(ctx);
         gvusb2_close(ctx);
         /* the reader closing the stream is how a recorder ends it */
         return dead ? 1 : 0;
@@ -725,6 +763,7 @@ int main(int argc, char **argv)
                 (unsigned long long)as.overruns,
                 (unsigned long long)as.odd_packets,
                 (unsigned long long)g_wav_gaps);
+        print_audio_lock(ctx);
     }
     if (audio_only) {
         gvusb2_close(ctx);

@@ -157,8 +157,10 @@ static void status_packet(gvusb2_ctx *c, uint8_t status)
         return;
     }
 
-    /* a field is missing: drop the frame, reuse its buffer */
+    /* a field is missing: drop the frame, reuse its buffer. Its frame
+     * period still ended here. */
     c->pend.partial++;
+    gvusb2_audio_lock_frame(c, c->asm_seq, c->pkt_t_ns);
     c->asm_seq++;
     start_frame(c);
 }

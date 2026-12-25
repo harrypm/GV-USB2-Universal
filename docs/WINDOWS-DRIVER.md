@@ -74,6 +74,11 @@ master as of 2026-12-08; worth sending upstream.
   only with both fields, `stats.partial`, resync safety net after 8 status packets.
 - Frame sequence numbers (`gvusb2_start_streaming_ex`, `gvusb2_frame.seq`): one per frame
   period the device completed, including frames the consumer did not take.
+- Time stamps (`gvusb2_frame.t_ns`, `gvusb2_audio_chunk.t_ns`, 2026-12-25): when the
+  frame's or the chunk's end was on the bus, from the transfer's completion time and the
+  place in the transfer; independent of when the callback runs. The DirectShow sample
+  times do not use them (they stay seq x frame period and sample count); the audio lock
+  does.
 - Audio (`audio.c`): interface 2, altsetting with 0x84, ADC init, 8 × 8 iso transfers,
   ~1 s ring, delivery thread. **The audio is a byte stream**: packets are mostly 192 B
   but also 190 / 194 / 126 / 128 / 226 (measured); samples straddle packets, so packets
@@ -289,10 +294,7 @@ box luma > 128, beep = `silencedetect` end.
   will move with temperature. With a VCR the video rate itself follows the tape, so the
   drift is (ADC error − source frame-rate error), not a fixed number.
 
-### What to do about it (not implemented yet)
-
-The lock itself is written and simulated, see [AV-LOCK.md](AV-LOCK.md); it is not in
-the filter.
+### What to do about it
 
 - **Measure per stick** with the flash + beep pattern over a long run (≥ 10 min) to get a
   real ppm figure; the 20 s figure above is ±~3 ppm.
@@ -300,10 +302,12 @@ the filter.
   `-af "asetrate=47998.94,aresample=48000"` (stretches the audio to the video clock).
   `aresample=async` does **not** help here: the audio timestamps are sample counts, so
   they show no drift to correct.
-- **Fix at capture (planned)**: lock audio to the video clock inside the filter — compare
-  samples received against frames received over a long window and resample the audio by
-  that ratio (audio clock recovery), so the file's audio ends up locked to the video as a
-  DeckLink's is.
+- **Fix at capture (in the library, off by default, not yet measured on a stick)**:
+  libgvusb2 can lock the audio to the video clock, so the file's audio ends up locked to
+  the video as a DeckLink's is. Setting `AudioLock` (DWORD, 1 = resample, 2 = slip) under
+  `HKCU\Software\GV-USB2-Universal`, read when the audio starts; the log shows the lock's
+  state and the ratio it applies. Method, simulation results and what is still open:
+  [AV-LOCK.md](AV-LOCK.md).
 
 ## 8. Known limits
 

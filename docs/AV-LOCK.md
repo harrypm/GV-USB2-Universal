@@ -1,8 +1,11 @@
 # Audio locked to the video clock (avlock)
 
-**State: algorithm and simulation only.** `src/libgvusb2/avlock.c` is not used by any
-capture path yet, and nothing here was measured on a stick. The numbers below come from
-a model of the clocks and of USB delivery (`tests/test-avlock.c`).
+**State: in libgvusb2, off by default, not yet measured on a stick.** The lock
+(`src/libgvusb2/avlock.c`) runs inside the library when it is switched on (see
+[Where it is and how to turn it on](#where-it-is-and-how-to-turn-it-on)). The numbers
+below come from a model of the clocks and of USB delivery (`tests/test-avlock.c`), not
+from a capture. Until a real capture with the lock on has been measured, it is
+experimental.
 
 ## The problem
 
@@ -34,6 +37,38 @@ The first 3 s run at ratio 1 to measure the offset the streams start with; that 
 is what the lock then holds. A jump of more than 0.5 s is taken as a break, not as
 drift: the offset is measured again instead of being pulled back.
 
+## Where it is and how to turn it on
+
+**Time stamps.** libgvusb2 gives every frame and every audio chunk a host time `t_ns`
+(`gvusb2_frame`, `gvusb2_audio_chunk`, clock: `gvusb2_now_ns()`): the completion time of
+the USB transfer that carried its end, taken back by the packets (video) or the samples
+(audio) that followed in the same transfer and in the queue. It does not depend on when
+the consumer's callback runs. These are the "wire" stamps of the simulation below.
+
+**The lock.** With `gvusb2_audio_set_lock()` the library runs avlock itself: frame
+times go in from the USB thread for every frame the stick completes (also the ones the
+consumer does not take), the audio delivery thread converts each chunk, and the consumer
+gets chunks of the size it asked for whose `pos` runs on the video clock. Nothing else
+changes for the consumer.
+
+| Where | How to turn it on |
+|---|---|
+| Windows, DirectShow devices (Vrecord, ffmpeg, OBS) | `reg add "HKCU\Software\GV-USB2-Universal" /v AudioLock /t REG_DWORD /d 1 /f` (1 = resample, 2 = slip, 0 or absent = off). Read when the audio starts. |
+| `gvusb2-capture` (all systems) | `--audio-lock resample` or `--audio-lock slip` |
+| Any program on libgvusb2 | environment variable `GVUSB2_AUDIO_LOCK=resample`, `slip` or `off`; it overrides the two above |
+| Linux kernel driver (V4L2 + ALSA devices) | not available: the two devices have their own time stamps, the lock would belong in the capture program |
+
+What to expect:
+
+- The first 3 s pass at ratio 1; the lock is reached about 23 s after both streams run.
+- Audio without video passes unchanged (bit for bit). Starting or stopping the video
+  does not interrupt the audio; the lock is taken again.
+- On Windows the state is in `%LOCALAPPDATA%\GV-USB2-Universal\gvusb2-dshow.log`: when
+  the audio starts (`lock to the video clock: resample`), when the state changes, every
+  five minutes, and at the stop. `gvusb2-capture` prints it at the end. The `ratio`
+  there is the stick's audio clock against the source in ppm: a measurement of the
+  drift the lock is removing.
+
 ## The simulation
 
 The host clock is the reference. The model has:
@@ -52,7 +87,7 @@ Two ways of time-stamping are compared:
 - **wire**: the transfer's completion time, taken back by the packets (video) or
   samples (audio) that followed in the same transfer
 - **callback**: the time the frame or chunk reaches the consumer, which is all a
-  consumer of libgvusb2 has today
+  consumer of libgvusb2 had before the `t_ns` stamps
 
 The error reported is the true one, from the model, not avlock's own figure: output
 sample *m* plays at *m* / 48000 s; the model knows when it was taken and where the
@@ -82,6 +117,7 @@ each (one of four hours, one of five minutes). Errors are counted from 60 s on.
 | Signal break of 2 s | wire | +1920.8 ms | 0.09 ms after the break | 0.04 ms | +22.0 ppm | 18 ppm |
 | PAL, deck, `SLIP` converter | wire | -79.2 ms | 0.10 ms | 0.08 ms | +22.0 ppm | 18 ppm |
 | 5 minutes with tones through the converter | wire | -66.6 ms | 0.98 ms | 0.62 ms | +220.5 ppm | 25 ppm |
+| PAL, deck, 5 % of audio packets 16 samples short (the next carries them) | wire | -79.2 ms | 0.09 ms | 0.06 ms | +22.0 ppm | 18 ppm |
 
 Every scenario reaches the locked state 23 s after the start (one: 36 s). The same runs
 pass with ten other random seeds (`--seed 0` to `9`); the worst figures over those are
@@ -107,8 +143,8 @@ the floor the two 16-bit roundings set. At ratio 1 the output is the input bit f
    filter cannot tell that slow sawtooth from the clock: the true error swings by up to
    9 ms while avlock's own error reads close to zero, and at each jump the ratio moves
    by almost 0.1 %. NTSC frames are not a multiple of 8 ms, the pattern averages out,
-   and callback stamps cost about 1 ms there. **libgvusb2 has to hand out wire times
-   before avlock goes into a capture path.**
+   and callback stamps cost about 1 ms there. This is why libgvusb2 now hands out wire
+   times and feeds the lock with them.
 3. **Pitch.** With wire stamps the ratio moves by at most 20 ppm in a second on a
    stable source (0.03 cent), 40 ppm following a wandering VCR, and about 90 to 100 ppm
    at a tape change or on the rough host (0.17 cent). With callback stamps on PAL it is
@@ -128,34 +164,35 @@ the floor the two 16-bit roundings set. At ratio 1 the output is the input bit f
 
 - The delivery figures are assumed, not measured: how late libusb completions really
   are on each system, and how often and how long a host holds them up.
-- It assumes the stick's audio packets follow its crystal sample by sample, and that
-  the stick passes the end of a frame to the bus with a constant delay.
+- The stick's audio packets are not all 192 bytes (measured on Windows: also 190, 194,
+  126, 128 and 226). The model has packets that come 16 samples short with the next one
+  carrying them, which changes nothing; how the real sizes are spread is not known.
+- It assumes the stick passes the end of a frame to the bus with a constant delay.
 - The VCR rates are assumptions on the wide side. The two deck rows carry the two
   measured drift figures, each from one short measurement on one stick.
-- It is one thread calling a pure function. The locking, the real capture paths and
-  the files they write are not in it.
+- `tests/test-audio-lock.c` drives the library's own audio path (the ring, the time
+  stamps, the lock, the cutting into chunks, video stopping and starting) with
+  simulated clocks, in one thread. Real threads, real USB timing and the files the
+  capture programs write are not tested.
 - The limits in the test are the simulated results plus a margin. They keep the
   behaviour from getting worse; they are not a specification.
 
-## To put it in the capture paths
+## Still to do
 
-1. libgvusb2: a host time for each frame's end and each audio chunk's end, taken from
-   the transfer's completion time and the place in the transfer (the wire stamps
-   above).
-2. One avlock per capture session, fed from the frame and audio callbacks under one
-   lock, in front of the consumers that count samples: the DirectShow audio pin, the
-   macOS capture path, `gvusb2-capture`'s live MKV output. The Linux kernel driver
-   gives V4L2 and ALSA devices with their own time stamps; the lock belongs in the
-   capture program there.
-3. A capture of the flash and beep pattern of WINDOWS-DRIVER.md §7 for an hour or more,
-   PAL and NTSC, lock on and off, to put measured numbers next to the simulated ones.
+1. **Measure it on a stick.** A capture of the flash and beep pattern of
+   WINDOWS-DRIVER.md §7 for an hour or more, PAL and NTSC, lock on and off, to put
+   measured numbers next to the simulated ones. Until then the lock stays off by
+   default.
+2. Decide the default from that measurement.
+3. A signal break (see 6 above).
 
 ## Run it
 
 ```
-make check                          # runs test-avlock with the other offline tests
+make check                          # test-avlock and test-audio-lock with the other offline tests
 tests/test-avlock --seed 5          # other random numbers
 tests/test-avlock --trace pal-vcr   # one scenario, one line per second
+tests/test-audio-lock               # the library's audio path with the lock
 ```
 
 Without the rest of the build:

@@ -295,6 +295,10 @@ struct scen {
                                    this long */
     double vdrop_p;             /* frames the consumer never gets */
     double aloss_p;             /* audio packets lost on the bus */
+    double aodd_p;              /* audio packets that come 16 frames short,
+                                   the next one carrying them (the stick
+                                   sends 126 / 226-byte packets among its
+                                   192-byte ones, docs/WINDOWS-DRIVER.md) */
     double stall_at, stall_s;   /* the consumer stalls: frames dropped,
                                    audio ring overruns */
     double break_at, break_s;   /* no signal: no frames complete */
@@ -334,7 +338,7 @@ static void simulate(const struct scen *sc, struct res *r, int trace)
     int16_t in[CHUNK * 2], out[(CHUNK + 16) * 2];
     double th = 0.0, pv = 0.0, pa = 0.0, hic_until = -1.0;
     double vtc = 0.0, atc = 0.0;
-    uint64_t vdone = 0, a_true = 0, apos = 0, askip = 0, j;
+    uint64_t vdone = 0, a_true = 0, apos = 0, askip = 0, held = 0, j;
     int64_t lib_off = 0;        /* library's count - true count */
     size_t ring = 0, xfer = 0;
     int nvq = 0, prev_state = GVUSB2_AVLOCK_WARMUP, rebased = 0;
@@ -389,6 +393,12 @@ static void simulate(const struct scen *sc, struct res *r, int trace)
         /* this frame's audio packet: what the crystal produced */
         n = (uint64_t)floor(pa) - a_true;
         a_true += n;
+        n += held;
+        held = 0;
+        if (sc->aodd_p > 0.0 && n > 16 && rnd() < sc->aodd_p) {
+            held = 16;
+            n -= 16;
+        }
         if (sc->aloss_p > 0.0 && rnd() < sc->aloss_p) {
             lib_off += 48 - (int64_t)n;     /* audio.c: 1 ms of silence */
             n = 48;
@@ -652,6 +662,9 @@ static const struct scen scens[] = {
     { .name = "tone-5min", PAL, 300, ST_WIRE, RS, .tone = 1,
       .adc_ppm = -22, .src_ppm = 200, .wander_ppm = 100, .wander_s = 23,
       .settle_s = 60, .lim_ms = 3, .lim_step_ppm = 80 },
+    { .name = "odd-packets", PAL, 3600, ST_WIRE, RS,
+      .adc_ppm = -18, .src_ppm = 4, .aodd_p = 0.05,
+      .settle_s = 60, .lim_ms = 0.3, .lim_step_ppm = 40 },
 };
 
 #define NSCEN (sizeof(scens) / sizeof(scens[0]))

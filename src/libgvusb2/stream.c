@@ -106,6 +106,9 @@ int gvusb2_wait_drained(gvusb2_ctx *c, const int *live, int timeout_ms)
 static void LIBUSB_CALL iso_cb(struct libusb_transfer *t)
 {
     gvusb2_ctx *c = (gvusb2_ctx *)t->user_data;
+    /* the transfer completed with its last packet: the nearest thing to
+     * a bus time libusb gives. Earlier packets are that much older. */
+    const int64_t now = gvusb2_now_ns();
     int i;
     int resubmitted = 0;
     int retry;
@@ -115,6 +118,8 @@ static void LIBUSB_CALL iso_cb(struct libusb_transfer *t)
             const struct libusb_iso_packet_descriptor *d =
                 &t->iso_packet_desc[i];
 
+            c->pkt_t_ns = now - (int64_t)(t->num_iso_packets - 1 - i) *
+                                    c->video_pkt_ns;
             if (d->status != LIBUSB_TRANSFER_COMPLETED) {
                 c->pend.iso_errors++;
                 continue;
@@ -226,6 +231,8 @@ static int start_common(gvusb2_ctx *c, gvusb2_frame_cb cb,
     c->ready_pending = 0;
     gvusb2_asm_reset(c);
     memset(&c->pend, 0, sizeof(c->pend));
+    /* seq starts from 0 again, perhaps at another frame rate */
+    gvusb2_audio_lock_video_reset(c);
 
     /*
      * Kernel start order: video altsetting, TW9910 + bridge capture on,
@@ -319,6 +326,8 @@ int gvusb2_stop_streaming(gvusb2_ctx *c)
     gvusb2_worker_stop(c);
     if (drained)
         gvusb2_stream_free_all(c);
+    /* no video clock any more: the audio lock holds its ratio */
+    gvusb2_audio_lock_video_reset(c);
 
     /* kernel stop order: bridge capture off, then tw9910 s_stream(0),
      * then altsetting 0 (frees the isochronous bandwidth). All fail

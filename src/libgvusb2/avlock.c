@@ -355,6 +355,7 @@ static void control(gvusb2_avlock *a, double t)
             a->state = GVUSB2_AVLOCK_ACQUIRING;
             a->t_state = a->t_prev = t;
             a->t_in = -1.0;
+            a->elp = a->ef = 0.0;
         }
         return;
     }
@@ -460,6 +461,25 @@ void gvusb2_avlock_video(gvusb2_avlock *a, uint64_t seq, int64_t t_ns)
         return;
     /* frame seq ended: seq + 1 frame periods are complete */
     tf_update(&a->tv, seq + 1, rel_time(a, t_ns));
+}
+
+void gvusb2_avlock_video_reset(gvusb2_avlock *a, unsigned fps_num,
+                               unsigned fps_den)
+{
+    if (!a)
+        return;
+    if (fps_num && fps_den)
+        a->pnom = (double)fps_den / (double)fps_num;
+    a->tv.init = 0;
+    a->tv.pnom = a->pnom;
+    if (a->state != GVUSB2_AVLOCK_MANUAL) {
+        /* control() does nothing until frames arrive again, so the ratio
+         * stays; then the warm-up measures the new offset */
+        a->state = GVUSB2_AVLOCK_WARMUP;
+        a->t_state = -1.0;
+        a->warm_sum = 0.0;
+        a->warm_n = 0;
+    }
 }
 
 size_t gvusb2_avlock_audio(gvusb2_avlock *a, const int16_t *in, size_t frames,

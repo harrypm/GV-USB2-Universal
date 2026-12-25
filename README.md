@@ -250,8 +250,9 @@ driver first (`sudo modprobe -r gvusb2`). One-time udev rule:
 
 - **VBI capture**: frame modes that keep the VBI lines (720x608 PAL, 720x512 NTSC).
 - **Audio locked to the video clock**, so long captures hold sync without a correction.
-  The lock is written and tested in simulation ([AV-LOCK.md](docs/AV-LOCK.md)); it is
-  not in the capture paths yet.
+  The lock is in the library and can be switched on (Windows devices and
+  `gvusb2-capture`), but it is off by default: tested in simulation, not yet measured
+  on a stick. See [AV-LOCK.md](docs/AV-LOCK.md).
 - **Linux**: the Rec. 601 level calibration in the kernel driver. It still starts with
   contrast 128, where the user-space core now uses calibrated values per standard.
 - **macOS**: install and test the camera extension with a paid developer team; a Core

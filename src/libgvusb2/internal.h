@@ -62,6 +62,8 @@ struct gvusb2_ctx {
     int                   audio_if;      /* discovered via descriptors */
     int                   audio_alt;
     int                   audio_claimed; /* interface 2 claimed + alt set */
+    int64_t               video_pkt_ns;  /* one video packet on the bus (the
+                                            endpoint's bInterval) */
 
     gvusb2_format         fmt;
     gvusb2_standard       std;
@@ -122,7 +124,11 @@ struct gvusb2_ctx {
     gvusb2_frame_ex_cb    cb_ex;
     void                 *cb_user;
     uint64_t              fseq[GVUSB2_NBUF]; /* seq of the frame in fbuf[i] */
+    int64_t               ft[GVUSB2_NBUF];   /* its t_ns */
     uint64_t              asm_seq;       /* next frame period's seq */
+    int64_t               pkt_t_ns;      /* event thread: when the packet
+                                            now in the assembler was on the
+                                            bus (stream.c); 0 = not known */
 
     /* frame assembler — port of the native driver's logic;
      * touched only from the event thread while streaming */
@@ -165,6 +171,22 @@ struct gvusb2_ctx {
     gvusb2_audio_cb       acb;
     void                 *acb_user;
     gvusb2_audio_stats    astats;        /* guarded by 'alock' */
+    int64_t               a_t_ns;        /* 'alock': when the newest data
+                                            put in the ring was on the bus;
+                                            0 = none yet */
+
+    /* audio locked to the video clock (audio.c, avlock.c). 'lk_lock'
+     * guards alk and every call into it (frames come from the event
+     * thread, audio from the audio delivery thread); it is taken last and
+     * never held across a callback. */
+    pthread_mutex_t       lk_lock;
+    struct gvusb2_avlock *alk;           /* NULL = off */
+    int                   alk_mode;      /* gvusb2_audio_set_lock() */
+    gvusb2_audio_lock_stats alk_last;    /* 'lk_lock': at the last stop */
+    int16_t              *alk_out;       /* delivery thread: converted
+                                            audio not yet a whole chunk */
+    size_t                alk_fill, alk_cap;   /* sample frames */
+    uint64_t              alk_opos;      /* output frames delivered */
     char                  err[256];
 };
 
@@ -219,6 +241,22 @@ int  gvusb2_wait_drained(gvusb2_ctx *c, const int *live, int timeout_ms);
 /* audio.c */
 void gvusb2_audio_init_state(gvusb2_ctx *c);
 void gvusb2_audio_free_state(gvusb2_ctx *c);
+/* the data path between the USB callback and the consumer, without USB or
+ * threads, so tests/test-audio-lock.c can drive it:
+ *   ring_put  'alock' held: one packet's payload (NULL = silence) in
+ *   take      'alock' held: cuts the next chunk into buf (achunk bytes);
+ *             0 = not enough queued
+ *   deliver   no lock held: to the consumer, through the lock if on */
+void gvusb2_audio_ring_put(gvusb2_ctx *c, const uint8_t *src, size_t n);
+int  gvusb2_audio_take(gvusb2_ctx *c, uint8_t *buf, gvusb2_audio_chunk *a);
+void gvusb2_audio_deliver(gvusb2_ctx *c, const gvusb2_audio_chunk *a);
+/* the lock: open at audio start (mode from alk_mode / GVUSB2_AUDIO_LOCK),
+ * close at audio stop; a frame's time from the event thread; video
+ * started or stopped */
+int  gvusb2_audio_lock_open(gvusb2_ctx *c);
+void gvusb2_audio_lock_close(gvusb2_ctx *c);
+void gvusb2_audio_lock_frame(gvusb2_ctx *c, uint64_t seq, int64_t t_ns);
+void gvusb2_audio_lock_video_reset(gvusb2_ctx *c);
 
 /*
  * Portable sleep in microseconds. On Windows a sub-millisecond request

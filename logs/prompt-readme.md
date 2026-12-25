@@ -1493,3 +1493,41 @@ link Vrecord QT6. as it's first party supported capture app"
   - ubuntu-24.04-arm (gcc 13.3): avlock alone, default seed and seed 3: all passed,
     13.3 s; same figures as x86-64. `make check` skipped there (no libusb dev files).
   - macos-15-intel: still waiting for the runner when this was written. Not run.
+
+### Follow-up - "Alright, let's add that." (2026-12-25): time stamps in libgvusb2, the lock in the capture paths
+
+- Asked for: the transfer-level time stamps in libgvusb2 and the lock in the Windows
+  DirectShow path. Branch `av-lock`. No stick connected: nothing run on hardware.
+- libgvusb2:
+  - `gvusb2_frame.t_ns`, `gvusb2_audio_chunk.t_ns`, `gvusb2_now_ns()`: the completion
+    time of the transfer (taken at the top of the libusb callback), taken back by the
+    packets after the frame end (video; packet interval from the endpoint's bInterval)
+    or by what is still queued (audio). stream.c, deliver.c, audio.c, core.c.
+  - `gvusb2_audio_set_lock()`, `gvusb2_get_audio_lock_stats()`, environment variable
+    `GVUSB2_AUDIO_LOCK`: the library runs avlock itself. Frame times go in from the USB
+    thread (also for frames the consumer does not take and for dropped partial frames);
+    the audio delivery thread converts and cuts the output into the consumer's chunk
+    size, `pos` counting converted frames. Off by default.
+  - avlock: `gvusb2_avlock_video_reset()` (video stopped or started again: ratio held,
+    offset measured again, audio not interrupted).
+  - The lock lives in the library, not in the DirectShow filter: video and audio are two
+    filters sharing one session there, and the other consumers get it the same way.
+- DirectShow: setting `AudioLock` (HKCU\Software\GV-USB2-Universal, DWORD 0/1/2) read at
+  audio start; the lock's state in gvusb2-dshow.log (start, state changes, every 5 min,
+  stop). gvusb2-capture: `--audio-lock off|resample|slip`, state in the end lines.
+- tests/test-audio-lock.c (new): the library's audio path (ring, take, deliver, frame
+  times) with simulated clocks, byte-stream packets of 191 to 193 bytes: chunk times
+  within 12 us of the crystal (60 us across an overrun), lock reached, audio against
+  frames within 1 sample over 110 s where unlocked it parts by 137 to 1716, pos gap-free,
+  no sample out of place, video restart PAL -> NTSC, audio alone bit-exact, API and
+  environment variable.
+- tests/test-avlock.c: scenario `odd-packets` (5 % of audio packets 16 frames short,
+  the next carrying them: what the stick's 126 / 226-byte packets look like). No effect:
+  0.09 ms worst (0.125 ms over seeds 0 to 9).
+- Built on the workstation in the session's temp folder only (gcc 16.2 MSYS2 ucrt64,
+  its libusb 1.0, `-Wall -Wextra -Wshadow`, no warnings): the library sources with
+  test-audio-lock, test-assembler, test-avlock (all passed) and gvusb2-capture (links;
+  `--help` shows the option). The DirectShow sources: `g++ -fsyntax-only` only, all six
+  files clean. The DLL was not built or loaded here.
+- Docs: AV-LOCK.md (state, where it is and how to turn it on, new row, still to do),
+  WINDOWS-DRIVER.md 3 and 7, INSTALL-WINDOWS.md (experimental switch), README roadmap.

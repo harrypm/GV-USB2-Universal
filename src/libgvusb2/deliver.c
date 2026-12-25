@@ -56,12 +56,17 @@ void gvusb2_bufs_free(gvusb2_ctx *c)
 
 void gvusb2_frame_ready(gvusb2_ctx *c)
 {
+    /* the frame-end packet's bus time (stream.c) */
+    const int64_t t_ns = c->pkt_t_ns;
+    uint64_t seq;
     int t;
 
     pthread_mutex_lock(&c->lock);
     if (c->ready_pending)
         c->stats.cb_dropped++;   /* consumer never took the last one */
-    c->fseq[c->asm_idx] = c->asm_seq++;
+    seq = c->asm_seq++;
+    c->fseq[c->asm_idx] = seq;
+    c->ft[c->asm_idx] = t_ns;
     t = c->asm_idx;
     c->asm_idx = c->ready_idx;
     c->ready_idx = t;
@@ -69,6 +74,9 @@ void gvusb2_frame_ready(gvusb2_ctx *c)
     c->frame = c->fbuf[c->asm_idx];
     pthread_cond_signal(&c->cond);
     pthread_mutex_unlock(&c->lock);
+
+    /* every frame the device completed, taken by the consumer or not */
+    gvusb2_audio_lock_frame(c, seq, t_ns);
 }
 
 static void *worker_fn(void *arg)
@@ -97,6 +105,7 @@ static void *worker_fn(void *arg)
             f.data = c->fbuf[c->work_idx];
             f.len = c->frame_len;
             f.seq = c->fseq[c->work_idx];
+            f.t_ns = c->ft[c->work_idx];
             c->cb_ex(&f, c->cb_user);
         } else if (c->cb) {
             c->cb(c->fbuf[c->work_idx], c->frame_len, c->cb_user);
