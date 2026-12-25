@@ -291,6 +291,9 @@ box luma > 128, beep = `silencedetect` end.
 
 ### What to do about it (not implemented yet)
 
+The lock itself is written and simulated, see [AV-LOCK.md](AV-LOCK.md); it is not in
+the filter.
+
 - **Measure per stick** with the flash + beep pattern over a long run (≥ 10 min) to get a
   real ppm figure; the 20 s figure above is ±~3 ppm.
 - **Post-correct** a file by resampling the audio by the measured ratio, e.g. for −22 ppm:

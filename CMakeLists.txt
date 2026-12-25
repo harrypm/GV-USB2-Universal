@@ -59,12 +59,16 @@ endif()
 add_library(gvusb2 STATIC
   src/libgvusb2/core.c src/libgvusb2/reg.c src/libgvusb2/i2c.c
   src/libgvusb2/stk1150.c src/libgvusb2/tw9910.c src/libgvusb2/stream.c
-  src/libgvusb2/assemble.c src/libgvusb2/deliver.c src/libgvusb2/audio.c)
+  src/libgvusb2/assemble.c src/libgvusb2/deliver.c src/libgvusb2/audio.c
+  src/libgvusb2/avlock.c)
 target_include_directories(gvusb2 PUBLIC src/libgvusb2)
 target_include_directories(gvusb2 SYSTEM PUBLIC ${LIBUSB_INCLUDE_DIRS}/..)
 target_compile_definitions(gvusb2 PRIVATE _GNU_SOURCE)
 target_compile_options(gvusb2 PRIVATE -Wall -Wextra)
 target_link_libraries(gvusb2 PUBLIC ${GVUSB2_USB_LIBS} Threads::Threads)
+if(UNIX)
+  target_link_libraries(gvusb2 PUBLIC m)
+endif()
 
 set(GVUSB2_STATIC_LINK "")
 if(GVUSB2_STATIC AND MINGW)
@@ -83,6 +87,11 @@ add_executable(test-assembler tests/test-assembler.c)
 target_link_libraries(test-assembler PRIVATE gvusb2)
 target_link_options(test-assembler PRIVATE ${GVUSB2_STATIC_LINK})
 add_test(NAME assembler COMMAND test-assembler)
+add_executable(test-avlock tests/test-avlock.c)
+target_compile_options(test-avlock PRIVATE -Wall -Wextra)
+target_link_libraries(test-avlock PRIVATE gvusb2)
+target_link_options(test-avlock PRIVATE ${GVUSB2_STATIC_LINK})
+add_test(NAME avlock COMMAND test-avlock)
 
 # ------------------------------------------------- Windows DirectShow DLL
 if(WIN32)

@@ -33,7 +33,8 @@ endif
 LIB_SRCS = src/libgvusb2/core.c src/libgvusb2/reg.c src/libgvusb2/i2c.c \
            src/libgvusb2/stk1150.c src/libgvusb2/tw9910.c \
            src/libgvusb2/stream.c src/libgvusb2/assemble.c \
-           src/libgvusb2/deliver.c src/libgvusb2/audio.c
+           src/libgvusb2/deliver.c src/libgvusb2/audio.c \
+           src/libgvusb2/avlock.c
 LIB_OBJS = $(LIB_SRCS:.c=.o)
 
 # primary tools
@@ -46,7 +47,7 @@ TOOLS += gvusb2-tune gvusb2-mux-scan gvusb2-sdt-scan gvusb2-sdt-watch \
 
 TOOL_OBJS = $(TOOLS:%=src/tools/%.o)
 
-TESTS     = tests/test-assembler tests/test-webcam-shared
+TESTS     = tests/test-assembler tests/test-webcam-shared tests/test-avlock
 
 ifeq ($(UNAME_S),Darwin)
 TOOLS := $(filter-out gvusb2-webcam gvusb2-webcam-kernel gvusb2-tune gvusb2-kattach,$(TOOLS))

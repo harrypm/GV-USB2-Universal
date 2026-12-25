@@ -1,0 +1,160 @@
+# Audio locked to the video clock (avlock)
+
+**State: algorithm and simulation only.** `src/libgvusb2/avlock.c` is not used by any
+capture path yet, and nothing here was measured on a stick. The numbers below come from
+a model of the clocks and of USB delivery (`tests/test-avlock.c`).
+
+## The problem
+
+The stick samples audio on its own crystal; the picture follows the source's sync.
+Counted on their own, the two move apart: 80 ms per hour measured on Windows
+([WINDOWS-DRIVER.md §7](WINDOWS-DRIVER.md#7-av-timing-offset-and-drift)), 117 ms per
+hour on macOS ([MACOS-DRIVER.md](MACOS-DRIVER.md)). With a VCR the frame rate follows
+the tape and the difference can be many times that.
+
+## What avlock does
+
+It converts the audio so that every frame period carries its nominal number of samples
+(PAL 1920, NTSC 1601.6). The audio's own sample count is then the video clock, as with
+a capture card's embedded audio.
+
+1. **Two time filters.** Each stream gives (count, host time) pairs: frames completed,
+   samples received. A delay-locked loop per stream (0.5 Hz) turns the jittery pairs
+   into a smooth count-against-time line. An arrival more than 10 ms from where the
+   line expects it is a held-up delivery and is left out.
+2. **A control loop.** At every audio chunk the two lines give the audio's distance
+   from the video. A PI loop (critically damped; fast while acquiring, slow once
+   locked) turns that into the conversion ratio, limited to ±0.6 %.
+3. **The converter.** Either a 48-tap windowed-sinc interpolator at a continuously
+   variable ratio (`RESAMPLE`), or nearest-sample (`SLIP`): every output sample is an
+   input sample, and one is dropped or repeated when the clocks have moved a whole
+   sample apart.
+
+The first 3 s run at ratio 1 to measure the offset the streams start with; that offset
+is what the lock then holds. A jump of more than 0.5 s is taken as a break, not as
+drift: the offset is measured again instead of being pulled back.
+
+## The simulation
+
+The host clock is the reference. The model has:
+
+- the source's frame rate: an offset, a slow wander, a step (tape change)
+- the stick's audio crystal: an offset, and a shift as it warms up
+- USB as libgvusb2 uses it: one audio packet per 1 ms frame carrying what the crystal
+  produced (47, 48 or 49 sample frames), 8 packets per transfer; video transfers of 64
+  microframes (8 ms); completions 0.1 to 0.25 ms late, and up to 60 ms late during a
+  host hiccup
+- the 1 s audio ring and the 10 ms chunks cut from it
+- lost frames, lost audio packets, a consumer stalled for 3 s, a signal break of 2 s
+
+Two ways of time-stamping are compared:
+
+- **wire**: the transfer's completion time, taken back by the packets (video) or
+  samples (audio) that followed in the same transfer
+- **callback**: the time the frame or chunk reaches the consumer, which is all a
+  consumer of libgvusb2 has today
+
+The error reported is the true one, from the model, not avlock's own figure: output
+sample *m* plays at *m* / 48000 s; the model knows when it was taken and where the
+video clock (frames completed × frame period) stood then. The difference, against its
+value at the start of the capture, is the A/V error in the file.
+
+## Results
+
+`test-avlock`, default seed, gcc 16.2 on Windows x86-64, 2026-12-25. One simulated hour
+each (one of four hours, one of five minutes). Errors are counted from 60 s on.
+
+| Scenario | Stamps | No lock: drift at the end | Locked: worst error | Locked: rms | Ratio in use | Fastest ratio change in 1 s |
+|---|---|---|---|---|---|---|
+| PAL, deck (crystal 22 ppm slow) | wire | -79.2 ms | 0.10 ms | 0.08 ms | +22.0 ppm | 17 ppm |
+| the same | callback | -79.2 ms | **8.77 ms** | 4.58 ms | +20.9 ppm | 948 ppm |
+| the same, 4 hours, crystal warming up | wire | -275.4 ms | 0.11 ms | 0.09 ms | +19.1 ppm | 19 ppm |
+| NTSC, deck (crystal 32.5 ppm slow) | wire | -117.0 ms | 0.10 ms | 0.08 ms | +32.5 ppm | 6 ppm |
+| the same | callback | -117.0 ms | 1.23 ms | 0.63 ms | +32.7 ppm | 264 ppm |
+| PAL, VCR (+350 ppm, ±150 ppm wander) | wire | -1322.3 ms | 1.57 ms | 1.04 ms | +366.9 ppm | 38 ppm |
+| the same | callback | -1322.3 ms | 7.68 ms | 4.28 ms | +367.6 ppm | 964 ppm |
+| NTSC, VCR (-280 ppm, ±100 ppm wander), crystal fast | wire | +1124.5 ms | 1.21 ms | 0.77 ms | -312.5 ppm | 30 ppm |
+| Tape change at 20 min (+300 → -250 ppm) | wire | +160.8 ms | 1.57 ms | 0.72 ms | -50.9 ppm | 88 ppm |
+| Rough host: hiccups, 1 % of frames lost, audio packets lost | wire | -511.3 ms | 0.72 ms | 0.40 ms | +142.0 ppm | 87 ppm |
+| the same | callback | -511.3 ms | 8.91 ms | 4.67 ms | +142.4 ppm | 957 ppm |
+| Consumer stalled 3 s (frames dropped, audio ring overrun) | wire | -79.2 ms | 0.08 ms | 0.06 ms | +22.0 ppm | 18 ppm |
+| the same | callback | -79.2 ms | 8.93 ms | 4.57 ms | +20.8 ppm | 948 ppm |
+| Signal break of 2 s | wire | +1920.8 ms | 0.09 ms after the break | 0.04 ms | +22.0 ppm | 18 ppm |
+| PAL, deck, `SLIP` converter | wire | -79.2 ms | 0.10 ms | 0.08 ms | +22.0 ppm | 18 ppm |
+| 5 minutes with tones through the converter | wire | -66.6 ms | 0.98 ms | 0.62 ms | +220.5 ppm | 25 ppm |
+
+Every scenario reaches the locked state 23 s after the start (one: 36 s). The same runs
+pass with ten other random seeds (`--seed 0` to `9`); the worst figures over those are
+at most a quarter above the table's, most of them within 5 %.
+
+The converter on its own, two tones at -1.9 dBFS, 16-bit in and out: signal to noise
+92.9 to 93.1 dB at ratios of +22, -350 and ±6000 ppm, with tones from 997 Hz to
+19 997 Hz, and 93.0 dB in the five-minute run while the loop moves the ratio. That is
+the floor the two 16-bit roundings set. At ratio 1 the output is the input bit for bit.
+
+## What the results say
+
+1. **With wire time stamps the lock holds.** 0.1 ms on a stable source and 1.6 ms on
+   the VCR model, where counting samples drifts 79 ms to 1.3 s in the hour.
+2. **Callback time stamps are not good enough for PAL.** A PAL frame is 40 ms and a
+   video transfer 8 ms, exactly 5 to 1, so a frame's arrival is late by a fixed part of
+   8 ms that creeps as the source moves against the USB clock and then jumps back. The
+   filter cannot tell that slow sawtooth from the clock: the true error swings by up to
+   9 ms while avlock's own error reads close to zero, and at each jump the ratio moves
+   by almost 0.1 %. NTSC frames are not a multiple of 8 ms, the pattern averages out,
+   and callback stamps cost about 1 ms there. **libgvusb2 has to hand out wire times
+   before avlock goes into a capture path.**
+3. **Pitch.** With wire stamps the ratio moves by at most 20 ppm in a second on a
+   stable source (0.03 cent), 40 ppm following a wandering VCR, and about 90 to 100 ppm
+   at a tape change or on the rough host (0.17 cent). With callback stamps on PAL it is
+   950 ppm (1.6 cents).
+4. **The offset held is the one at the start**, to within what the clocks drift in the
+   3 s at ratio 1: under 0.1 ms on a deck, about 1 ms on the VCR model. Most of the
+   1.6 ms above is that fixed part.
+5. **Lost frames, lost packets, late deliveries and a stalled consumer do not move
+   it**, because frame numbers and sample positions keep counting through them.
+6. **A signal break is not repaired.** When no frames complete, the frame count stops
+   while the audio goes on; avlock takes the new offset and holds that one. The 2 s
+   stay in the file. Filling the picture through a break is a separate job.
+7. **`SLIP`** kept the same lock with 3800 samples dropped or repeated in the hour, one
+   for every sample the clocks differ by.
+
+## What the simulation does not show
+
+- The delivery figures are assumed, not measured: how late libusb completions really
+  are on each system, and how often and how long a host holds them up.
+- It assumes the stick's audio packets follow its crystal sample by sample, and that
+  the stick passes the end of a frame to the bus with a constant delay.
+- The VCR rates are assumptions on the wide side. The two deck rows carry the two
+  measured drift figures, each from one short measurement on one stick.
+- It is one thread calling a pure function. The locking, the real capture paths and
+  the files they write are not in it.
+- The limits in the test are the simulated results plus a margin. They keep the
+  behaviour from getting worse; they are not a specification.
+
+## To put it in the capture paths
+
+1. libgvusb2: a host time for each frame's end and each audio chunk's end, taken from
+   the transfer's completion time and the place in the transfer (the wire stamps
+   above).
+2. One avlock per capture session, fed from the frame and audio callbacks under one
+   lock, in front of the consumers that count samples: the DirectShow audio pin, the
+   macOS capture path, `gvusb2-capture`'s live MKV output. The Linux kernel driver
+   gives V4L2 and ALSA devices with their own time stamps; the lock belongs in the
+   capture program there.
+3. A capture of the flash and beep pattern of WINDOWS-DRIVER.md §7 for an hour or more,
+   PAL and NTSC, lock on and off, to put measured numbers next to the simulated ones.
+
+## Run it
+
+```
+make check                          # runs test-avlock with the other offline tests
+tests/test-avlock --seed 5          # other random numbers
+tests/test-avlock --trace pal-vcr   # one scenario, one line per second
+```
+
+Without the rest of the build:
+
+```
+cc -O2 -std=c11 -Isrc/libgvusb2 -o test-avlock tests/test-avlock.c src/libgvusb2/avlock.c -lm
+```

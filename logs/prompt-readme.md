@@ -1461,3 +1461,27 @@ link Vrecord QT6. as it's first party supported capture app"
 - Checked: 104 links and images in the README, the three guides and the two new docs.
 - Local Forgejo: harrypm/GV-USB2-Universal was a pull mirror of GitHub; converted to a
   regular repo on harrypm's word (main working copy). Remote `local` in the clone.
+
+### Follow-up - "regarding the notation of locking the audio and video stream data, can you simulate this and test it?" (2026-12-25)
+
+- Branch `av-lock`, cut from `release-prep` (b13c3c9). Not merged.
+- New: src/libgvusb2/avlock.c, avlock.h (audio converted to the video clock: two time
+  filters, a PI loop, a 48-tap interpolator or nearest-sample), tests/test-avlock.c
+  (converter tests and a clock/USB simulation), docs/AV-LOCK.md (method, results,
+  limits). Makefile and CMakeLists.txt: avlock.c in the library, test-avlock in the
+  tests. README roadmap and WINDOWS-DRIVER.md 7 point at AV-LOCK.md.
+- No stick was connected: simulation only. avlock is not called by any capture path.
+- Built on the workstation with only the two files (no libusb needed), output in the
+  session's temp folder, not in the tree:
+  `gcc -O2 -std=c11 -Wall -Wextra -Wshadow -D_GNU_SOURCE -Isrc/libgvusb2 -static -o test-avlock.exe tests/test-avlock.c src/libgvusb2/avlock.c -lm`
+  (gcc 16.2, MSYS2 ucrt64). No warnings. `make check` itself was not run here.
+- Result, default seed: all pass, 6.3 s. Table in docs/AV-LOCK.md. Seeds 0 to 9 pass.
+  Wire stamps: 0.1 ms worst on the deck rows, 1.6 ms on the VCR model, against 79 ms to
+  1.3 s of drift without the lock. Callback stamps on PAL: up to 9 ms (8 ms transfers
+  against 40 ms frames), and avlock's own error figure does not show it.
+- Changed after the first run: the deck rows' clock figures (to carry the documented
+  22 and 32.5 ppm as the difference; the macOS figure had the wrong sign), and the
+  pass limits, which were set from the results (observed worst plus a margin).
+- Changed before the first run, from thinking the model through: arrivals more than
+  10 ms off are left out of the time filters instead of clipped (a burst after a
+  stall would have bent the filter's rate), and the loop works on a low-passed error.
