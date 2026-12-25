@@ -574,7 +574,7 @@ STDMETHODIMP CapturePin::GetStreamCaps(int i, AM_MEDIA_TYPE **ppmt, BYTE *pSCC)
             return S_FALSE;
         /*
          * The standard on the input first. ffmpeg given a pixel format but
-         * no size (VrecordQt6: format uyvy422, size Auto) skips GetFormat
+         * no size (Vrecord: format uyvy422, size Auto) skips GetFormat
          * and takes the first matching cap: with a fixed order that was
          * always PAL, so an NTSC source opened as PAL and the capture
          * ended at once (seen 2026-12-08). Detection is cached per filter.
@@ -843,7 +843,7 @@ void CapturePin::inactive()
     }
     if (haveStatus_) {
         // the last thing this capture saw stays readable for a few
-        // seconds: an application following the source (VrecordQt6) still
+        // seconds: an application following the source (Vrecord) still
         // sees the new standard after the capture ended for it
         lastStatus_.tick = GetTickCount64();
         lastStatus_.streaming = 0;

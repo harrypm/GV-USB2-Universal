@@ -95,7 +95,7 @@ private:
     void endStream(HRESULT why);
     // the source changed between PAL and NTSC while capturing: when the
     // receiver accepts the other format (IPin::QueryAccept - ffmpeg-ma's
-    // dshow input with allow_format_change, e.g. VrecordQt6's preview) the
+    // dshow input with allow_format_change, e.g. Vrecord's preview) the
     // device switches and the graph runs on, the first sample of the new
     // standard carrying the new media type (a DirectShow dynamic format
     // change). Otherwise the stream ends as before and the application

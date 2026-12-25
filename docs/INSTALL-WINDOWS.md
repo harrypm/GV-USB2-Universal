@@ -13,7 +13,7 @@ Video modes: 720x576 at 25 fps (PAL, 50i) and 720x480 at 29.97 fps (NTSC, 59.94i
 4:2:2 (the stick's own format, untouched) or YUY2, interlaced, top field first. With no
 mode chosen, the device offers the standard it detects on the input.
 
-Any DirectShow program can use them. **[Vrecord Qt6](https://github.com/harrypm/vrecord)**
+Any DirectShow program can use them. **[Vrecord](https://github.com/harrypm/vrecord)**
 has native support for this driver and is the capture application it is tested with;
 ffmpeg (`-f dshow`) is tested too. OBS ("Video Capture Device"), AmaRecTV and VirtualDub
 list the same devices.
@@ -134,9 +134,9 @@ For NTSC: `-video_size 720x480 -framerate 30000/1001`.
 One program at a time: the stick has one USB connection, and a second program gets
 "device busy". Two windows of the same program count as two.
 
-### Vrecord Qt6
+### Vrecord
 
-[Vrecord Qt6](https://github.com/harrypm/vrecord/releases) 1.2.0 or newer.
+[Vrecord](https://github.com/harrypm/vrecord/releases) 1.2.0 or newer (its Qt6 application).
 
 1. Set **Input Mode** to **UVC**.
 2. On the UVC tab, pick the video device **GV-USB2**. Choosing it selects the audio
@@ -187,7 +187,7 @@ Composite and S-Video are inputs of the one video device, not devices of their o
 input and the picture controls (brightness, contrast, hue, saturation, sharpness) are
 standard DirectShow controls:
 
-- Vrecord Qt6 shows them on the UVC tab under **Device controls**. OBS and AMCap show
+- Vrecord shows them on the UVC tab under **Device controls**. OBS and AMCap show
   them in the device's properties.
 - They are saved for your user and used by every program.
 - A change reaches a running capture within half a second, even when another program is
@@ -221,7 +221,7 @@ When the source changes between PAL and NTSC and the new signal has been locked 
 about 0.6 s, the device asks the capturing program whether it takes the other frame size
 while running (a DirectShow dynamic format change, `IPin::QueryAccept`):
 
-- **The program accepts** (Vrecord Qt6's preview, or its ffmpeg-ma with
+- **The program accepts** (Vrecord's preview, or its ffmpeg-ma with
   `-f dshow -allow_format_change 1`): the capture switches to the new standard and runs
   on. There is about 1 s without new frames, no restart, and the audio is uninterrupted.
   The log says "the capture switched to NTSC 720x480 and runs on".
@@ -274,7 +274,7 @@ run graph"; the log says why.
 |---|---|
 | `no usable driver` | [Step 1](#step-1-bind-the-usb-drivers): libusbK on Interface 0, WinUSB on Interface 2. `-Check` shows which one is missing or failed to start. |
 | `not found (is it plugged in?)` | Plug the stick in. Device Manager should list "I-O DATA GV-USB2". |
-| `device busy` / `access denied` / "I/O error" | Another program has the stick: close it. The stick serves one program at a time, and two Vrecord windows count as two programs. Vrecord Qt6 names the program holding it in the preview message. |
+| `device busy` / `access denied` / "I/O error" | Another program has the stick: close it. The stick serves one program at a time, and two Vrecord windows count as two programs. Vrecord names the program holding it in the preview message. |
 | `device busy` with nothing else running | The build linked stock libusb. Build the patched one ([Step 2](#step-2-build)). |
 | `start audio: ... no usable driver` | Interface 2 still needs a driver. Video works without it. |
 | `the source is 60 Hz (NTSC)` while capturing PAL | Pick 720x480 at 29.97, or the other way round. |

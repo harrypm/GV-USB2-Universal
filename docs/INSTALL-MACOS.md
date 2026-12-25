@@ -5,13 +5,13 @@ That gives two ways to capture:
 
 | | `gvusb2-capture` (command line) | "GV-USB2" camera (extension) |
 |---|---|---|
-| Use it in | **[Vrecord Qt6](https://github.com/harrypm/vrecord)**, Terminal, ffmpeg pipelines, scripts | Any camera application: QuickTime, Photo Booth, OBS, Zoom, `ffmpeg -f avfoundation` |
+| Use it in | **[Vrecord](https://github.com/harrypm/vrecord)**, Terminal, ffmpeg pipelines, scripts | Any camera application: QuickTime, Photo Booth, OBS, Zoom, `ffmpeg -f avfoundation` |
 | Video | UYVY 4:2:2, raw or in a live Matroska stream, to a file or a pipe | 720x576 at 25 fps / 720x480 at 29.97 fps, UYVY ('2vuy') |
 | Audio | Line input: in the stream (`--mkv`) or to a WAV file | Not yet (camera extensions carry video only) |
 | Needs | Homebrew. No install, no admin password | Xcode and a **paid** Apple Developer Program membership to build it |
 | State | Working | Code tested against the stick, **not yet tested installed** |
 
-Vrecord Qt6 has native support for the first way: it runs `gvusb2-capture` itself and
+Vrecord has native support for the first way: it runs `gvusb2-capture` itself and
 shows the stick as a capture device with its controls. Start there unless you need the
 stick in other camera applications.
 
@@ -23,7 +23,7 @@ Tested on macOS 15.8.2, Apple Silicon. How it works, with measurements:
 1. [Requirements](#requirements)
 2. [Build](#build)
 3. [Check that it works](#check-that-it-works)
-4. [Vrecord Qt6](#vrecord-qt6)
+4. [Vrecord](#vrecord)
 5. [Command-line capture](#command-line-capture)
 6. [Device controls](#device-controls)
 7. [The "GV-USB2" camera](#the-gv-usb2-camera)
@@ -63,12 +63,12 @@ Plug in the GV-USB2 with a source playing on the composite input:
 ./gvusb2-capture --mkv | ffplay -f matroska -vf yadif -     # watch and listen
 ```
 
-## Vrecord Qt6
+## Vrecord
 
-[Vrecord Qt6](https://github.com/harrypm/vrecord/releases) 1.2.0 or newer captures from
-the stick with no camera extension, no driver and no Apple Developer membership.
+[Vrecord](https://github.com/harrypm/vrecord/releases) 1.2.0 or newer (its Qt6
+application) captures from the stick with no camera extension, no driver and no Apple Developer membership.
 
-**Setup.** Vrecord Qt6 lists the stick when it finds `gvusb2-capture` among its tools
+**Setup.** Vrecord lists the stick when it finds `gvusb2-capture` among its tools
 and a stick is plugged in. Its packages do not include `gvusb2-capture` yet, so put the
 one you built where Vrecord looks:
 
@@ -76,7 +76,7 @@ one you built where Vrecord looks:
 sudo cp gvusb2-capture /usr/local/bin/
 ```
 
-Besides its own tool folders (for a source checkout: its `bin/` folder), Vrecord Qt6
+Besides its own tool folders (for a source checkout: its `bin/` folder), Vrecord
 looks on the `PATH`, then in `/opt/homebrew/bin` and `/usr/local/bin`. That list is read
 from its source (`qt6/src/Platform.cpp`) and has not been tested with the packaged app
 yet.
@@ -295,7 +295,7 @@ In the app, click **Uninstall**, then delete the app from /Applications.
 | "access denied", "device busy", "in use by another program" | Another program has the stick, for example a running `gvusb2-capture`, a Vrecord preview or the camera. Stop it. |
 | "GV-USB2 not found (is it plugged in?)", or `--list` prints nothing | The stick isn't plugged in. |
 | `--detect` says `none` | No signal: wrong input (composite or S-Video), or no source playing. |
-| Vrecord Qt6 does not list GV-USB2 | It did not find `gvusb2-capture`, or no stick is plugged in. See [Vrecord Qt6](#vrecord-qt6). |
+| Vrecord does not list GV-USB2 | It did not find `gvusb2-capture`, or no stick is plugged in. See [Vrecord](#vrecord). |
 | No "GV-USB2" camera listed | The stick isn't plugged in (the camera appears only with it), or the extension is waiting for approval in System Settings. |
 
 For the camera extension:

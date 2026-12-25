@@ -128,7 +128,7 @@ require_idle() {
     users="$(capture_users)"
     [ -z "$users" ] && return 0
     printf '%s\n' "$users" | sed 's/^/  /' >&2
-    die "the GV-USB2 is capturing. Stop the capture (OBS, ffmpeg, VrecordQt6 preview...), then retry."
+    die "the GV-USB2 is capturing. Stop the capture (OBS, ffmpeg, Vrecord preview...), then retry."
 }
 
 # Unload the driver. Unbinding the device first makes the kernel drop the sound

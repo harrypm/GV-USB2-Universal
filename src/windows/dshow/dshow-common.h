@@ -4,7 +4,7 @@
 // (shared declarations).
 //
 // The DLL registers two capture devices that any DirectShow application
-// (ffmpeg -f dshow, VrecordQt6's UVC mode, OBS, AmaRecTV ...) lists:
+// (ffmpeg -f dshow, Vrecord's UVC mode, OBS, AmaRecTV ...) lists:
 //
 //   "GV-USB2"             video (CLSID_GVUSB2Video), one device with two
 //                         inputs, Composite and S-Video, as on Linux: the

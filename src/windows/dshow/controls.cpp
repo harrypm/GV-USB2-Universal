@@ -140,7 +140,7 @@ bool readStatus(SignalStatus *out, ULONGLONG maxAgeMs)
     const ULONGLONG now = GetTickCount64();
     if (s.tick > now || now - s.tick > maxAgeMs)
         return false;
-    // a capture its application killed (VrecordQt6 stops a preview that
+    // a capture its application killed (Vrecord stops a preview that
     // way) never publishes its stop: it is not capturing any more. Seen
     // 2026-12-09: for 3 s it kept put_TVFormat refusing and the panel
     // comparing the source with the killed capture's standard, which

@@ -7,7 +7,7 @@ and use: [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md). Device protocol:
 ## 1. Shape
 
 ```
- DirectShow application (ffmpeg -f dshow / VrecordQt6 / OBS ...)
+ DirectShow application (ffmpeg -f dshow / Vrecord / OBS ...)
    |  "GV-USB2" (inputs Composite / S-Video)      "GV-USB2 Audio"
    v
  gvusb2-dshow.dll  (src/windows/dshow, in-process COM server, no base classes)
@@ -135,7 +135,7 @@ master as of 2026-12-08; worth sending upstream.
   `-framerate 30000/1001` into 333666 (integer division), "29.97" into 333667.
 - **Cap order follows the input** (2026-12-08): `GetStreamCaps` returns each PAL/NTSC
   pair with the detected standard first. ffmpeg given a pixel format but no size
-  (VrecordQt6: format uyvy422, size Auto) skips `GetFormat` and takes the *first*
+  (Vrecord: format uyvy422, size Auto) skips `GetFormat` and takes the *first*
   matching cap; with a fixed order that was always PAL, so an NTSC source opened as PAL
   and the standard monitor ended it at once (seen in harrypm's session at 22:42 and
   23:52: `SetFormat: PAL` with no detection before it).
@@ -163,7 +163,7 @@ master as of 2026-12-08; worth sending upstream.
 
 The video filter exposes **IAMCrossbar**, **IAMVideoProcAmp** and
 **IAMAnalogVideoDecoder**, so a
-control panel (VrecordQt6's UVC "Device controls", AMCap, OBS's "Configure Video") can
+control panel (Vrecord's UVC "Device controls", AMCap, OBS's "Configure Video") can
 set the picture and read the signal while another process captures. The panel process
 **never opens the stick**: binding the filter only creates the COM object.
 
@@ -185,7 +185,7 @@ set the picture and read the signal while another process captures. The panel pr
   for a separate crossbar filter *upstream* of the device and does not find this one:
   with plain ffmpeg the last chosen input applies.
 - Measured (no source on either input): capture opened on S-Video (saved), Composite
-  chosen from a second process (VrecordQt6 CLI) at 8 s → "input switched to Composite
+  chosen from a second process (Vrecord CLI) at 8 s → "input switched to Composite
   while capturing" 0.22 s later; 302 frames delivered, 0 gaps, frame times constant;
   the assembler counted 1 desync and 2 overflows at the switch (the decoder relocks).
   Picture from a real source on each input: not tested yet.
@@ -198,9 +198,9 @@ set the picture and read the signal while another process captures. The panel pr
 - **Status**: the monitor publishes `HKCU\Software\GV-USB2-Universal\Status\Signal`
   (REG_BINARY: tick, pid, streaming, standard, present, locked, 50 Hz, STATUS1) on every
   poll and once more at stop. A status older than 3 s counts as unknown. A capture its
-  application killed (VrecordQt6 stops a preview that way) never publishes its stop:
+  application killed (Vrecord stops a preview that way) never publishes its stop:
   readers treat "streaming" from a process that is gone as not streaming (2026-12-09;
-  before, for 3 s, `put_TVFormat` refused and VrecordQt6 compared the source with the
+  before, for 3 s, `put_TVFormat` refused and Vrecord compared the source with the
   killed capture's standard and restarted a preview that was opening correctly).
 - `get_TVFormat`: the standard a capture is running in (this or another process); when
   none runs, the one the next open starts in (`LastStandard`: last detection, the
@@ -216,7 +216,7 @@ set the picture and read the signal while another process captures. The panel pr
   detected) and publishes it; it returns `VFW_E_NOT_STOPPED` when this filter or another
   process captures in the other standard.
 - Measured (no source connected, NTSC free-run black Y 15.0): brightness +60 → Y 75.0;
-  set to −10 from a second process (VrecordQt6 CLI) mid-capture → driver log
+  set to −10 from a second process (Vrecord CLI) mid-capture → driver log
   "control Brightness = -10" 0.26 s after the CLI returned, next frame Y 4.7, one mixed
   frame between. Contrast / saturation / hue on a real picture: not measured yet.
 
@@ -224,7 +224,7 @@ set the picture and read the signal while another process captures. The panel pr
 
 Measured with ffmpeg `idet` on moving 50p / 59.94p content interlaced by the source:
 **top field first for both standards** (PAL 524/524 frames, NTSC 629/629, the NTSC
-source being 486-line bottom-field-first). VrecordQt6: scan "Interlaced (top field
+source being 486-line bottom-field-first). Vrecord: scan "Interlaced (top field
 first)". ffmpeg's dshow input ignores the interlace flags of VIDEOINFOHEADER2, so the
 field order comes from the application (vrecord's `setparams`).
 
@@ -309,7 +309,7 @@ box luma > 128, beep = `silencedetect` end.
 - **Standard change mid-stream** (2026-12-08): a connected DirectShow format changes
   size only if the receiver accepts it, and stock ffmpeg's dshow input does not (for
   ffmpeg-ma with `allow_format_change` see *Live switch* below). Before:
-  the filter kept the old format and the picture tore (seen in VrecordQt6: PAL preview
+  the filter kept the old format and the picture tore (seen in Vrecord: PAL preview
   of an NTSC source, 23.19 fps, repeated bands). Now each streaming pin runs a monitor
   (every 200 ms): a *locked* source of the other line rate on 3 polls in a row
   (0.4–0.6 s; was 500 ms × 2 until 2026-12-09) → log "the source changed to …", remember
@@ -325,15 +325,15 @@ box luma > 128, beep = `silencedetect` end.
   |---|---|---|
   | old driver, ffmpeg loop restarting at once | 1.16–1.41 s | 3.36–3.68 s (stream started) |
   | new driver, same loop | 0.95–1.07 s | 2.50–2.69 s (stream started) |
-  | new driver + VrecordQt6 preview (7 switches) | 0.91–1.18 s | 3.32–3.58 s (first frame shown) |
-  | before, by hand in VrecordQt6 (harrypm, 01:53) | — | ≈ 8.3 s, two wrong restarts |
+  | new driver + Vrecord preview (7 switches) | 0.91–1.18 s | 3.32–3.58 s (first frame shown) |
+  | before, by hand in Vrecord (harrypm, 01:53) | — | ≈ 8.3 s, two wrong restarts |
 
-  What is left, per switch through VrecordQt6 (~3.4 s): playout start → signal
+  What is left, per switch through Vrecord (~3.4 s): playout start → signal
   ~0.3–0.5 s (test rig); relock + 3 polls ~0.5–0.7 s; ffmpeg stopping the graph after
   EC_ERRORABORT ~0.3 s; restart delay 0.15 s; restart → first frame ~1.95 s, of which
   `gvusb2_setup` ≈ 450 ms (each TW9910 register write is ≥ 5 USB control transfers),
   ffmpeg building the video + audio graph ~1.0 s, stream start ~0.2 s.
-  VrecordQt6 side (C:\Users\user\vrecord, uncommitted, scratch build): restarts a UVC
+  Vrecord side (C:\Users\user\vrecord, uncommitted, scratch build): restarts a UVC
   preview that ended by itself after streaming when size + rate are Auto, after 150 ms
   (was 1 s; at most 3 restarts in 30 s of streams shorter than 3 s); on Windows with
   size + rate Auto a detected change no longer pins the size (that made the next change
@@ -356,11 +356,11 @@ box luma > 128, beep = `silencedetect` end.
   sample's type sets the new size and the next packet carries it to the decoder as
   `AV_PKT_DATA_PARAM_CHANGE`; rawvideo follows and ffmpeg reconfigures its filter graph
   ("Reconfiguring filter graph because video parameters changed"). A command that scales
-  to a fixed size (VrecordQt6's preview) runs on. Measured 2026-12-09
+  to a fixed size (Vrecord's preview) runs on. Measured 2026-12-09
   (`dev-notes/switch-timing/live-switch-test.sh`, `vrecord-switch-test.sh` with the dev
   package): one 38 s ffmpeg capture through 3 switches, switch 0.97–1.09 s in the driver,
   last old frame → first new frame 1.26–1.93 s (includes the test rig's playout change
-  and the 0.6 s detection), audio 37.9 s continuous, `audio pin: gaps=0`; VrecordQt6's
+  and the 0.6 s detection), audio 37.9 s continuous, `audio pin: gaps=0`; Vrecord's
   preview: one start, 3 switches followed, 0 restarts. A receiver that answers S_OK but
   ignores the sample's media type would get frames of the other size: such a pin breaks
   the DirectShow contract (VMR/EVR and ffmpeg-ma honour it); other programs (OBS, VLC)
@@ -380,7 +380,7 @@ box luma > 128, beep = `silencedetect` end.
   bars. The left edge (cols 0–3: Y 31, 133, then 174) is the analog picture edge.
 - The crossbar is on the capture filter, not a filter of its own: applications that
   search upstream for one (ffmpeg's crossbar options, AMCap's crossbar menu) do not see
-  it; VrecordQt6 does (it asks the filter). Input, controls and status: §5.
+  it; Vrecord does (it asks the filter). Input, controls and status: §5.
 - 64-bit DLL only (32-bit applications need a 32-bit build).
 
 ## 9. Measurements (2026-12-08)
@@ -399,8 +399,8 @@ composite + line in; patterns from vrecord's ffmpeg (`smptebars`, `testsrc2`, 1 
 | Field order (idet) | PAL TFF 524/524, NTSC TFF 629/629 |
 | A/V (flash + beep every 2 s, PAL) | audio +14.1 ms after video at start, drifting −0.4 ms per 18 s (≈ −22 ppm, §7) |
 | NTSC (DeckLink 525i59.94) | auto-detected, 720x480 @ 29.97, 631 frames, 0 errors |
-| VrecordQt6 `--cli --scratch` preview 5 + record 20 (UVC) | PASS; FFV1 v3.4 720x576 4:2:2, 500 frames = 20.000 s, constant 25 fps, interlaced TFF, BT.601 PAL / BT.470BG / BT.709, PCM 24-bit 48 kHz 20.000 s |
+| Vrecord `--cli --scratch` preview 5 + record 20 (UVC) | PASS; FFV1 v3.4 720x576 4:2:2, 500 frames = 20.000 s, constant 25 fps, interlaced TFF, BT.601 PAL / BT.470BG / BT.709, PCM 24-bit 48 kHz 20.000 s |
 | Repeated starts | 0 URB errors and 0 desyncs on clean starts; after a killed process one desync, 0 errors |
 
-Not yet: by-hand confirmation in the VrecordQt6 window, long captures (hours), S-Video,
+Not yet: by-hand confirmation in the Vrecord window, long captures (hours), S-Video,
 a real VCR source, other PCs / USB controllers, libusbK on Interface 2.

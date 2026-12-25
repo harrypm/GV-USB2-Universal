@@ -4,7 +4,7 @@
 //
 // The stick is owned by one process at a time (the one capturing), but
 // applications read and set controls from their own copy of the filter in
-// their own process (VrecordQt6's Device controls panel, AMCap, a property
+// their own process (Vrecord's Device controls panel, AMCap, a property
 // page). That copy must never open the stick - it would take it away from
 // the capture, or keep the capture from starting. So:
 //

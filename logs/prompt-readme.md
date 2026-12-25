@@ -1439,3 +1439,25 @@ link Vrecord QT6. as it's first party supported capture app"
 - README: Vrecord Qt6 "has native support for this driver on Linux, Windows and macOS";
   licence section; links follow the guides' new headings.
 - Checked: 90 links in the README and the three guides (files and heading anchors).
+
+### Follow-up - "License and acknowledgement information should be in sub-docs" / "Lack of visual example at the top using Vrecord" / "QT6 is a context thing, not the actual application name" (2026-12-25)
+
+- Licence and acknowledgments moved out of the README: docs/LICENSING.md (takes over the
+  NOTICE file, which is removed) and docs/ACKNOWLEDGMENTS.md. The README keeps three
+  lines pointing at them. LICENSE stays at the top (GPL version 3 text).
+- Screenshot at the top of the README: docs/images/vrecord-gv-usb2-windows.png. It is
+  harrypm's own screenshot of 2026-12-09 09:00 (Vrecord on Windows, "UVC GV-USB2
+  (DirectShow)", NTSC bars from the Intensity Pro 4K playout, device controls under the
+  picture), cropped from 1515x1111 to 1515x940: the rows below the previews showed a
+  user path and a name. It predates the level calibration (brightness -15, contrast 117
+  in the controls). The stick was not plugged into the workstation, so no new one was
+  taken; a new one at the calibrated defaults should replace it.
+- Name: the application is "Vrecord"; Qt6 only says which application of the project.
+  "Vrecord Qt6" / "VrecordQt6" -> "Vrecord" in the README, the three install guides,
+  WINDOWS-DRIVER.md, two installer messages (setup-linux.sh, install-windows.ps1) and
+  five source comments. Kept: the literal command `VrecordQt6 --cli uvc-controls`
+  (macOS guide) and "1.2.0 or newer (its Qt6 application)" where the version is named.
+  dev-notes and this log keep the old name as written.
+- Checked: 104 links and images in the README, the three guides and the two new docs.
+- Local Forgejo: harrypm/GV-USB2-Universal was a pull mirror of GitHub; converted to a
+  regular repo on harrypm's word (main working copy). Remote `local` in the clone.

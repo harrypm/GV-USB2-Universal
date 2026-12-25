@@ -165,7 +165,7 @@ foreach ($f in @("gvusb2-dshow.dll", "gvusb2-capture.exe")) {
             Copy-Item -Force (Join-Path $src $f) $target
             Write-Host "  $f was in use: old copy moved to $(Split-Path -Leaf $aside)"
         } catch {
-            throw "cannot replace $f in $dest - close every program using the GV-USB2 (VrecordQt6, ffmpeg, OBS) and rerun. ($_)"
+            throw "cannot replace $f in $dest - close every program using the GV-USB2 (Vrecord, ffmpeg, OBS) and rerun. ($_)"
         }
     }
 }
