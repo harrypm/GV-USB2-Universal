@@ -1,6 +1,6 @@
 # GV-USB2 on macOS — install and use
 
-Branch `macos-port`, 2026-12-10. How it works and measurements:
+Status as of 2026-12-10. How it works and measurements:
 [MACOS-DRIVER.md](MACOS-DRIVER.md).
 
 There are two ways to capture:
@@ -21,7 +21,6 @@ quit a capture before starting another.
 ```bash
 brew install libusb pkgconf ffmpeg
 git clone https://github.com/harrypm/GV-USB2-Universal && cd GV-USB2-Universal
-git checkout macos-port
 make                 # libgvusb2 + gvusb2-capture and the diagnostic tools
 make check           # offline test, no device needed
 ```
@@ -123,6 +122,11 @@ vrecord's ffmpeg. Size and rate on Auto take the source's standard (and the prev
 follows a change between PAL and NTSC); 720x576 or 720x480 force PAL or NTSC.
 Recordings are flagged interlaced, top field first. No admin password, no driver, no
 Apple Developer membership.
+
+vrecord's packages do not include `gvusb2-capture` yet. Besides its own tool folders,
+VrecordQt6 1.2.0 looks for it on the `PATH`, then in `/opt/homebrew/bin` and
+`/usr/local/bin` (read from its source, `qt6/src/Platform.cpp`; not yet tested with the
+packaged app), so `sudo cp gvusb2-capture /usr/local/bin/` should be enough.
 
 The UVC tab's **Device controls** are the stick's: the input (Composite / S-Video),
 brightness, contrast, saturation, hue and sharpness write the shared `controls` file, so

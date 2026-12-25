@@ -4,9 +4,8 @@ Copyright (c) 2026 the GV-USB2-Universal authors
 Dual-licensed under either of:
   - BSD 3-Clause License (full text below)
   - GNU General Public License, version 2.0 only
-    (full text: https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt —
-    vendor the complete GPL-2.0 text into a LICENSE.gpl file alongside this
-    one before any source distribution)
+    (full text: LICENSE.gpl, alongside this file; from
+    https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt)
 
 You may choose whichever of these licenses fits your needs. This mirrors the
 licensing of Isaac-Lozano/GV-USB2-Driver, from which this project's device

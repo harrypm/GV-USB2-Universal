@@ -1361,3 +1361,39 @@ without opening the stick from the panel (one owner at a time).
 - vrecord (harrypm/vrecord): branch qt6-macos-gvusb2-direct, d1723c8 (Qt6/macOS: the
   GV-USB2 direct, with its device controls), pushed. gvusb2-capture is not vendored
   into vrecord's packages yet (bin/ symlink for local tests only).
+
+## Session - 2026-12-25 - release cleanup: README, Vrecord Qt6 cross-links
+
+Input (harrypm): "Cleanup GV-USB2 Universal for Release tidy the readme, promote/cross
+link Vrecord QT6. as it's first party supported capture app"
+
+- Repo state checked first: `git fetch` on GitHub origin; master 6d7a43b <- windows-port
+  b8d9d6a <- macos-port b13466e, one line of history. The Forgejo mirror has the same
+  three heads. No tags, no releases, repository private. Work done on a new local branch
+  `release-prep` from origin/macos-port (the tip with all three systems).
+- README.md rewritten for release: status table per system, "Capture with Vrecord Qt6"
+  section (first-party capture app; links to harrypm/vrecord, its releases, and the
+  Vrecord steps in each install guide), install quick starts for the three systems, the
+  signal, known limits, an architecture diagram of what is built (the old one showed the
+  v4l2loopback / softcam plan), repository layout, roadmap. Branch names and dated
+  status blocks removed.
+- Corrected in the README: the TW9910 is Techwell (Intersil), as LINUX-DRIVER.md says,
+  not Toshiba; softcam dropped from the acknowledgments (not used: WINDOWS-DRIVER.md §1).
+- Stated from the sources, not assumed: Vrecord Qt6 v1.2.0 is the first release with the
+  GV-USB2 code (tag v1.2.0 has the device controls and the macOS direct input; its
+  release notes list the GV-USB2). The Linux kernel driver still writes contrast 0x80
+  (src/linux/gvusb2.c hw_init): the Rec. 601 calibration of 2ec0b8e is in libgvusb2
+  only, so the README claims it for Windows and macOS and lists Linux on the roadmap.
+- LICENSE.gpl added: GPL-2.0 text from gnu.org (17984 bytes, SHA-256 edaef632...b233f6),
+  as LICENSE asked for before any source distribution; LICENSE points to it. README
+  licence heading no longer says "proposed": every source file already carries the SPDX
+  line. harrypm to confirm the dual licence before publishing.
+- docs/INSTALL-MACOS.md: `git checkout macos-port` and the branch line removed (for the
+  merged state); where VrecordQt6 1.2.0 looks for gvusb2-capture (from its source, not
+  tested with the packaged app).
+- Checked: 36 README links, every relative file and heading anchor exists.
+- Open, found on the way: vrecord main (bed36ce, 2026-12-24) describes a GV-USB2 VBI
+  frame mode (720x608 / 720x512, `gvusb2-capture --vbi`) "with a GV-USB2-Universal
+  driver that has the VBI frame mode"; no pushed branch of this repository has it.
+- Not done here: no push, master not moved, vrecord's README not changed (this
+  repository is private, a link from the public vrecord README would not open).

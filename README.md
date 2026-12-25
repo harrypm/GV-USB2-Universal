@@ -1,179 +1,282 @@
 # GV-USB2-Universal
 
-Cross-platform (Linux / Windows / macOS) open-source driver for the **I-O DATA GV-USB2**
-analog video capture device, exposing it as a **normal system webcam** on each OS, plus a
-raw capture CLI.
+Open-source driver for the **I-O DATA GV-USB2** analog video capture stick (composite and
+S-Video in, stereo line audio) on **Linux, Windows and macOS**. It makes the stick an
+ordinary capture device on each system, so capture software gets its 4:2:2 picture
+untouched, with the 48 kHz audio.
 
-> **Status (2026-12-03): Linux native driver STABLE.** `src/linux/gvusb2.c` is a
-> native V4L2 + ALSA kernel driver: `/dev/videoN` (PAL 720x576 @ 25 fps / NTSC
-> 720x480 @ 29.97 fps, UYVY, top field first, automatic standard detection,
-> composite + S-Video inputs) and ALSA card "GVUSB2" (S16LE 48 kHz stereo).
-> Works in OBS, ffmpeg and VrecordQt6. Install: `sudo ./scripts/setup-linux.sh`
-> ([Linux install guide](docs/INSTALL-LINUX.md), [driver internals](docs/LINUX-DRIVER.md)). The userspace `libgvusb2` + `gvusb2-capture`
-> / `gvusb2-webcam` path and the diagnostic toolset remain available. Next
-> milestones: VBI (720x608/512), Windows and macOS ports. See
-> [docs/PLAN.md](docs/PLAN.md) and [dev-notes/DEV-NOTES.md](dev-notes/DEV-NOTES.md).
->
-> **Windows (2026-12-08, branch `windows-port`): working on real hardware in automated
-> tests.** DirectShow capture devices "GV-USB2" (inputs Composite / S-Video, picture
-> controls) and "GV-USB2 Audio" (UYVY 4:2:2 untouched, PCM 48 kHz) over libusb with libusbK / WinUSB
-> bound by Zadig; PAL and NTSC, auto standard, constant-frame-rate timestamps, top
-> field first; recorded by ffmpeg and by VrecordQt6 (UVC mode); PAL preview confirmed
-> by hand in the VrecordQt6 window. [Install](docs/INSTALL-WINDOWS.md) ·
-> [how it works + measurements](docs/WINDOWS-DRIVER.md).
->
-> **macOS (2026-12-10, branch `macos-port`): command-line capture working; camera
-> extension written and tested against the stick, not yet installed.** `gvusb2-capture`
-> records UYVY video + WAV line audio with no driver install (macOS leaves the stick to
-> libusb). The Core Media I/O camera extension "GV-USB2" (PAL / NTSC, UYVY '2vuy',
-> input + picture controls in the GV-USB2 app) passes its frame-path self-test and a
-> harness that drives its provider / device / stream code against the stick. Installing
-> it needs a paid Apple Developer Program team (free Personal Teams cannot sign system
-> extensions). [Install](docs/INSTALL-MACOS.md) ·
-> [how it works + measurements](docs/MACOS-DRIVER.md).
+> **Capture app: [Vrecord Qt6](https://github.com/harrypm/vrecord).** Vrecord Qt6 is the
+> first-party capture application for this driver: open source, for Windows, macOS and
+> Linux, developed and tested alongside it. It shows the stick's own controls (input,
+> standard, picture, signal) next to the preview.
+> [Capture with Vrecord Qt6](#capture-with-vrecord-qt6) ·
+> [Download Vrecord Qt6](https://github.com/harrypm/vrecord/releases)
+
+## Status
+
+| System | What you get | State | Guides |
+|---|---|---|---|
+| **Linux** | Kernel driver: a V4L2 video device and an ALSA audio card, installed with DKMS | Stable. Tested on Linux Mint 21.3, kernel 5.15, x86_64 | [Install](docs/INSTALL-LINUX.md) · [How it works](docs/LINUX-DRIVER.md) |
+| **Windows** | DirectShow capture devices **GV-USB2** and **GV-USB2 Audio** | Working on real hardware. Tested on Windows 10 (build 19045) | [Install](docs/INSTALL-WINDOWS.md) · [How it works](docs/WINDOWS-DRIVER.md) |
+| **macOS** | `gvusb2-capture`: capture with no driver install, used directly by Vrecord Qt6 | Working. Tested on macOS 15.8.2, Apple Silicon | [Install](docs/INSTALL-MACOS.md) · [How it works](docs/MACOS-DRIVER.md) |
+| | **GV-USB2** camera for every application (Core Media I/O camera extension) | Written and tested against the stick. Not yet tested installed: signing it needs a paid Apple Developer Program team | [Install](docs/INSTALL-MACOS.md#2-the-gv-usb2-camera) |
+
+There are no prebuilt packages yet. Each system builds from this repository, see
+[Install](#install).
+
+## Capture with Vrecord Qt6
+
+[Vrecord Qt6](https://github.com/harrypm/vrecord) is open-source capture software for
+videotape transfer: live input preview, scopes, level meters, and recording to
+preservation formats. It is the application this driver is developed and tested with on
+all three systems. GV-USB2 support is in **Vrecord Qt6 1.2.0 and newer**:
+[releases](https://github.com/harrypm/vrecord/releases).
+
+With the GV-USB2, Vrecord Qt6 gives you:
+
+- **The stick's controls in the app.** Input (Composite / S-Video), standard,
+  brightness, contrast, saturation, hue and sharpness sit under the preview, with a
+  signal line (locked or not, PAL or NTSC). A change reaches a running preview or
+  recording.
+- **Follow the input signal.** A source that changes between PAL and NTSC is followed.
+  On Windows the running preview switches without a restart.
+- **Scopes.** Waveform monitor, vectorscope and RGB parade on the stick's picture. The
+  driver's levels were calibrated with them (see [The signal](#the-signal)).
+- **Recordings flagged as the stick delivers them:** interlaced, top field first.
+- **A busy stick explained.** The stick serves one program at a time; on Windows,
+  Vrecord Qt6 names the program holding it.
+
+Setup, per system:
+
+| System | In Vrecord Qt6 | Steps |
+|---|---|---|
+| Linux | Input Mode **UVC**, video device **GV-USB2**, audio device **GVUSB2** | [INSTALL-LINUX.md](docs/INSTALL-LINUX.md#vrecordqt6) |
+| Windows | Input Mode **UVC**, video device **GV-USB2** (choosing it selects **GV-USB2 Audio**) | [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md#vrecordqt6) |
+| macOS | Input Mode **UVC**, **GV-USB2** and **GV-USB2 Audio**. Vrecord Qt6 runs `gvusb2-capture` itself: no driver, no admin password, no Apple Developer membership | [INSTALL-MACOS.md](docs/INSTALL-MACOS.md#in-vrecord-no-extension-needed) |
+
+On macOS, Vrecord Qt6's packages do not include `gvusb2-capture` yet: build it
+([Install](#macos)) and put it where Vrecord Qt6 looks for its tools, as the guide says.
+
+Vrecord Qt6 is a separate project with its own licence and issue tracker.
+
+## Install
+
+### Linux
+
+```bash
+git clone https://github.com/harrypm/GV-USB2-Universal && cd GV-USB2-Universal
+sudo ./scripts/setup-linux.sh        # installs packages, builds and installs the driver (DKMS), verifies
+./scripts/setup-linux.sh --check     # report: driver, /dev/videoN, ALSA card, input signal
+```
+
+The installer handles Debian, Ubuntu and Linux Mint, Fedora, openSUSE and Arch. The
+driver then loads by itself on every plug-in and is rebuilt for each new kernel. Secure
+Boot, manual install, driver options and troubleshooting:
+**[docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md)**.
+
+### Windows
+
+1. Bind the USB drivers once with [Zadig](https://zadig.akeo.ie/) (needs admin):
+   **libusbK** on Interface 0, **WinUSB** on Interface 2.
+2. Build in an MSYS2 UCRT64 shell:
+
+   ```sh
+   pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,libusb} patch make
+   scripts/windows/build-libusb.sh build/libusb
+   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+   cmake --build build
+   ```
+
+3. Install the capture devices for your user (no admin), in PowerShell:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\windows\install-windows.ps1 -Build build
+   ```
+
+Do not install the official I-O DATA driver alongside: it owns the same USB interfaces.
+Each step in full, the `-Check` report and troubleshooting:
+**[docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)**.
+
+### macOS
+
+```bash
+brew install libusb pkgconf ffmpeg
+git clone https://github.com/harrypm/GV-USB2-Universal && cd GV-USB2-Universal
+make
+./gvusb2-capture --mkv | ffplay -f matroska -vf yadif -     # watch and listen
+```
+
+No driver install: macOS leaves the stick to the program that opens it. Recording
+through ffmpeg, the shared device controls, use in Vrecord Qt6, and the camera
+extension (Xcode and a paid developer team):
+**[docs/INSTALL-MACOS.md](docs/INSTALL-MACOS.md)**.
+
+## Other capture software
+
+- **Linux**: any V4L2 + ALSA program. The guide has settings for ffmpeg and OBS Studio.
+- **Windows**: tested with ffmpeg (`-f dshow`) and Vrecord Qt6. Other DirectShow programs
+  (OBS, AmaRecTV, VirtualDub) list the same two devices.
+- **macOS**: `gvusb2-capture` writes raw UYVY or a live Matroska stream (`--mkv`) to a
+  file or a pipe, for ffmpeg and scripts.
+
+## The signal
+
+- **Video**: 720x576 at 25 fps (PAL, 50i) or 720x480 at 29.97 fps (NTSC, 59.94i), 8-bit
+  4:2:2 UYVY as the stick delivers it, interlaced, top field first. Linux and Windows
+  also offer YUYV / YUY2.
+- **Audio**: PCM, 48 kHz, stereo, 16-bit.
+- **Inputs**: Composite and S-Video, switchable during a capture.
+- **Standard**: PAL or NTSC, detected from the source.
+- **Picture controls**: brightness, contrast, saturation, hue, sharpness.
+- **Levels**: on Windows and macOS the default controls give Rec. 601 levels (black 16,
+  white 235), on PAL and on NTSC with its 7.5 IRE setup removed. Measurements:
+  [dev-notes/levels/](dev-notes/levels/README.md). The Linux kernel driver does not have
+  this calibration yet (see [Roadmap](#roadmap)).
+
+## Known limits
+
+- **USB**: use a USB 2.0 hi-speed port on the computer, not a hub. The stick streams
+  about 21 MB/s.
+- **One program at a time** on Windows and macOS: a second program gets "device busy".
+- **Audio is not locked to the picture.** The stick samples audio on its own clock.
+  Measured on the stick tested: about 80 to 120 ms of drift per hour. Check sync at the
+  end of a long capture; the numbers and the correction are in
+  [WINDOWS-DRIVER.md §7](docs/WINDOWS-DRIVER.md#7-av-timing-offset-and-drift).
+- **A PAL / NTSC change of the source during a recording ends it** (Windows), or needs a
+  stop and start (Linux). Start again and it opens in the new standard.
+- **Interlaced only**: frames are delivered as the stick sends them. Deinterlace in the
+  capture or playback software.
+- **VBI lines are not captured yet.**
+- **Test coverage is narrow so far**: one Linux distribution and kernel, one Windows PC,
+  one Mac, one stick. The Windows test list still has long (hours) captures, a VCR
+  source and other PCs open
+  ([WINDOWS-DRIVER.md §9](docs/WINDOWS-DRIVER.md#9-measurements-2026-12-08)). Reports
+  from other setups are welcome.
+
+Per-system limits: [Linux](docs/LINUX-DRIVER.md#13-known-limits) ·
+[Windows](docs/WINDOWS-DRIVER.md#8-known-limits) ·
+[macOS](docs/MACOS-DRIVER.md#8-open-items).
 
 ## The device
 
-- USB ID: `04bb:0532` (I-O DATA "GV-USB2", vendor-class device — **not** USB Video Class,
-  so it needs a driver to appear as a camera anywhere)
+- USB ID `04bb:0532`, I-O DATA "GV-USB2". It is a vendor-class device, **not** USB Video
+  Class, so no system has a driver for it out of the box.
 - Silicon: STK1150 USB bridge (register-compatible with the STK1160; no public datasheet
-  for the STK1150) + Toshiba TW9910 NTSC/PAL video decoder at I2C address `0x44`
-- Video output: 8-bit YUV 4:2:2 (UYVY on the wire), interlaced: 720x480 @ 29.97 fps
-  (NTSC, 59.94i) or 720x576 @ 25 fps (PAL, 50i — works in practice and in existing
-  drivers despite the official spec listing NTSC only)
-- Audio output: raw S16LE, 48 kHz stereo, on a second isochronous USB endpoint
-- Inputs: composite + S-Video, stereo RCA line-in
-- Bandwidth: high-bandwidth isochronous (~21 MB/s) — plug into a hi-speed root port,
-  not a hub
+  for the STK1150) and a Techwell (Intersil) TW9910 NTSC/PAL video decoder at I2C
+  address `0x44`.
+- Video on the wire: 8-bit YUV 4:2:2 (UYVY), interlaced. PAL works in practice and in
+  the existing drivers, although the official specification lists NTSC only.
+- Audio on the wire: raw S16LE, 48 kHz stereo, on a second isochronous USB endpoint.
+- Connectors: composite, S-Video, stereo RCA line in.
 
-## Why this project
+The USB protocol as extracted and verified:
+[docs/hardware/usb-protocol-notes.md](docs/hardware/usb-protocol-notes.md).
 
-- **Windows**: only the official I-O DATA driver exists. WDM kernel driver + DirectShow
-  filters, Japanese-only installer gated behind the device serial number, last updated
-  2022, with known problems (HVCI/memory-integrity conflicts, audio screeching after
-  some Windows updates, 25/29.97 fps presets missing in driver >= 1.12).
-- **Linux**: only an unmaintained 2019 out-of-tree kernel driver
-  (Isaac-Lozano/GV-USB2-Driver). No mainline kernel driver exists in any kernel version
-  up to 7.1. A Rust kernel RFC (July 2026) is audio-only and unmerged.
-- **macOS**: nothing at all. Community requests have been open since 2021
-  (Isaac-Lozano issue #8); users are stuck with unstable VM passthrough workarounds.
-
-## Architecture
-
-On Linux the shipped path is the native kernel driver (`src/linux`). The original
-plan below, one userspace core with per-OS camera sinks, remains the route for
-Windows and macOS:
+## How it works
 
 ```
-                +--------------------+
-                |     libgvusb2      |   C11, libusb-1.0, C ABI
-                |   (capture core)   |   04bb:0532, STK1150 + TW9910,
-                +----------+---------+   isochronous video, YUYV frames
-                           |
-         +-----------------+------------------+
-         |                 |                  |
-    Linux sink        Windows sink        macOS sink
-    v4l2loopback      DirectShow          CMIO Camera
-    writer (YUYV)     virtual camera      Extension (source +
-         |            (softcam, YUY2)     sink streams)
-         |                 |                  |
-    /dev/videoN       "GV-USB2" camera    "GV-USB2" camera
-    (any V4L2 app)    (OBS/Zoom/etc.)     (QuickTime/Zoom/etc.)
-
-    gvusb2-webcam — one CLI per OS driving the core + local sink
+                    I-O DATA GV-USB2  (04bb:0532)
+                 STK1150 USB bridge + TW9910 decoder
+                                 |
+        +------------------------+------------------------+
+        |                        |                        |
+      Linux                   Windows                   macOS
+        |                        |                        |
+  gvusb2 kernel module       libgvusb2                libgvusb2
+  (src/linux, DKMS)          on libusb                on libusb
+        |                    (libusbK / WinUSB)           |
+        |                        |              +---------+---------+
+  /dev/videoN (V4L2)       gvusb2-dshow.dll     |                   |
+  ALSA card GVUSB2         DirectShow devices   gvusb2-capture      camera extension
+        |                  "GV-USB2" and        raw UYVY or         "GV-USB2" (CMIO),
+        |                  "GV-USB2 Audio"      Matroska stream     not yet tested
+        |                        |              |                   installed
+        +------------------------+--------------+
+                                 |
+          Vrecord Qt6, ffmpeg, OBS and other capture software
 ```
 
-Rationale and alternatives are documented in [docs/PLAN.md](docs/PLAN.md).
-
-## Install on Linux
-
-```bash
-sudo ./scripts/setup-linux.sh          # installs deps, builds + installs the driver (DKMS), verifies
-./scripts/setup-linux.sh --check       # status report: driver, /dev/videoN, ALSA card, signal
-```
-
-The GV-USB2 then appears as a "GV-USB2" video device and a "GV-USB2" / `hw:GVUSB2`
-audio device in OBS, ffmpeg, VLC and VrecordQt6, and the driver loads by itself on
-every plug-in. Usage, Secure Boot, manual steps, options and troubleshooting:
-**[docs/INSTALL-LINUX.md](docs/INSTALL-LINUX.md)**.
-
-### Userspace tools (developers, optional)
-
-```bash
-sudo apt install build-essential pkg-config libusb-1.0-0-dev
-make                                   # libgvusb2.a + all tools
-make check                             # offline unit tests (no device needed)
-./gvusb2-capture --pal -t 10 -o out.yuv
-./gvusb2-webcam --mode 720x576         # akvcam if loaded, else v4l2loopback
-```
-
-These open the stick through libusb, so unload the kernel driver first
-(`sudo modprobe -r gvusb2`). One-time setup (udev rule):
-`sudo ./scripts/setup-linux.sh --userspace`.
-
-## Install on macOS
-
-```bash
-brew install libusb pkgconf
-make && ./gvusb2-capture --pal -t 10 -o clip.yuv -a clip.wav
-```
-
-The "GV-USB2" camera for all apps (Xcode + paid developer team):
-**[docs/INSTALL-MACOS.md](docs/INSTALL-MACOS.md)**.
+- **Linux** has a native kernel driver: one module for video (V4L2) and audio (ALSA).
+- **Windows and macOS** run in user space on `libgvusb2`, the C capture core (libusb,
+  C ABI). Windows wraps it in DirectShow capture filters that load inside the capturing
+  program; macOS uses the `gvusb2-capture` tool, and a camera extension for other apps.
+- `libgvusb2` and its tools also build on Linux, for development and diagnostics.
 
 ## Repository layout
 
-- `docs/INSTALL-LINUX.md` — Linux install and usage guide
-- `docs/LINUX-DRIVER.md` — technical description of the native Linux driver
-- `scripts/setup-linux.sh` — Linux autosetup (install / `--check` / `--uninstall`)
-- `src/linux/` — native V4L2 + ALSA kernel driver (DKMS)
-- `src/windows/dshow/` — Windows DirectShow capture filters
-  ([docs/WINDOWS-DRIVER.md](docs/WINDOWS-DRIVER.md))
-- `src/macos/` — macOS camera extension, its app and test tools (Xcode / XcodeGen;
-  [docs/MACOS-DRIVER.md](docs/MACOS-DRIVER.md), [docs/INSTALL-MACOS.md](docs/INSTALL-MACOS.md))
-- `docs/PLAN.md` — full implementation plan, phases, acceptance criteria, risks
-- `docs/research/existing-drivers.md` — every existing driver/software option found,
-  with links and known issues
-- `docs/hardware/usb-protocol-notes.md` — the extracted, source-verified USB protocol
-  (control transfers, register map, I2C block, endpoint/framing details)
-- `logs/prompt-readme.md` — full session log: all inputs, commands, outputs, decisions
-- `dev-notes/DEV-NOTES.md` — current state, verified findings, gotchas, next steps
+| Path | What |
+|---|---|
+| `docs/INSTALL-LINUX.md`, `INSTALL-WINDOWS.md`, `INSTALL-MACOS.md` | Install and use, per system |
+| `docs/LINUX-DRIVER.md`, `WINDOWS-DRIVER.md`, `MACOS-DRIVER.md` | How each driver works, with measurements and known limits |
+| `docs/hardware/usb-protocol-notes.md` | The USB protocol: control transfers, register map, I2C, endpoints and framing |
+| `docs/research/existing-drivers.md` | Every existing driver and software option found, with links and known issues |
+| `docs/PLAN.md` | The original implementation plan (kept as history) |
+| `src/linux/` | Linux kernel driver (V4L2 + ALSA, DKMS) |
+| `src/libgvusb2/` | Capture core for user space (C11, libusb-1.0) |
+| `src/windows/dshow/` | Windows DirectShow capture filters |
+| `src/macos/` | macOS camera extension, its app and test tools (Xcode / XcodeGen) |
+| `src/tools/` | `gvusb2-capture` and the diagnostic tools |
+| `scripts/` | `setup-linux.sh`, `windows/install-windows.ps1`, helpers |
+| `packaging/` | udev rule, the libusb patch for Windows, akvcam config |
+| `tests/` | Offline unit tests (no device needed) |
+| `dev-notes/` | Current state, findings, level calibration and switch timing measurements |
+| `logs/prompt-readme.md` | Session log: inputs, commands, outputs, decisions |
 
-## Roadmap summary
+## Building and tests
 
-- Phase 0 (done): research, repo, docs
-- Phase 1: Linux protocol bring-up (userspace capture core, validated against the
-  Isaac-Lozano kernel driver as reference oracle)
-- Phase 2: Linux webcam via v4l2loopback — superseded by the native V4L2 + ALSA
-  kernel driver (stable 2026-12-03, `scripts/setup-linux.sh`)
-- Phase 3: Windows webcam via WinUSB + DirectShow virtual camera
-- Phase 4: macOS webcam via CMIO Camera Extension — CLI capture working; extension
-  written and tested against the stick, install pending a paid developer team
-  (branch `macos-port`)
-- Phase 5: packaging, CI, optional deinterlace/scale, audio
+```bash
+# Linux and macOS: needs a C compiler, make, pkg-config and libusb-1.0 (dev package)
+make            # libgvusb2.a, gvusb2-capture and the diagnostic tools
+make check      # offline unit tests, no device needed
+```
 
-## Hardware validation setup
+Windows uses CMake in MSYS2 UCRT64 (see [Install](#windows)); `ctest --test-dir build`
+runs the same offline tests.
 
-Real-hardware validation (per project rules — no "works on my machine" claims) requires:
+On Linux the user-space tools open the stick through libusb, so unload the kernel
+driver first (`sudo modprobe -r gvusb2`). One-time udev rule:
+`sudo ./scripts/setup-linux.sh --userspace`.
 
-- A GV-USB2 plugged into a **USB 2.0 hi-speed root port** (not a hub)
-- A real analog signal source: VCR, games console, or test-pattern generator
-  (composite or S-Video), NTSC or PAL per the standard under test
-- First host: the Linux Mint 5.15 machine used for this research (device confirmed
-  attached via `lsusb`)
+## Roadmap
 
-## License (proposed — confirm before first code release)
+- **VBI capture**: frame modes that keep the VBI lines (720x608 PAL, 720x512 NTSC).
+- **Audio locked to the video clock**, so long captures hold sync without a correction.
+- **Linux**: the Rec. 601 level calibration in the kernel driver. It still starts with
+  contrast 128, where the user-space core now uses calibrated values per standard.
+- **macOS**: install and test the camera extension with a paid developer team; a Core
+  Audio device for the line input; a signed and notarized package.
+- **Packaging**: prebuilt Windows and macOS builds, and CI.
 
-Dual-licensed under **BSD 3-Clause OR GPL-2.0-only**, mirroring
+## Why this project
+
+- **Windows**: only the official I-O DATA driver exists. It is a WDM kernel driver with
+  DirectShow filters and a Japanese-only installer gated behind the device serial
+  number, last updated in 2022, with known problems (HVCI / memory-integrity conflicts,
+  audio screeching after some Windows updates, the 25 / 29.97 fps presets missing in
+  driver 1.12 and later).
+- **Linux**: only an unmaintained 2019 out-of-tree kernel driver
+  ([Isaac-Lozano/GV-USB2-Driver](https://github.com/Isaac-Lozano/GV-USB2-Driver)). No
+  mainline kernel driver exists in any kernel version up to 7.1. A Rust kernel RFC
+  (July 2026) is audio-only and unmerged.
+- **macOS**: nothing at all. Requests have been open since 2021 (Isaac-Lozano issue #8);
+  users were left with unstable VM passthrough.
+
+Details and links: [docs/research/existing-drivers.md](docs/research/existing-drivers.md).
+
+## License
+
+Dual-licensed under **BSD 3-Clause OR GPL-2.0-only**, at your choice. Every source file
+carries `SPDX-License-Identifier: GPL-2.0-only OR BSD-3-Clause`. This mirrors
 [Isaac-Lozano/GV-USB2-Driver](https://github.com/Isaac-Lozano/GV-USB2-Driver), from which
-this project's device protocol documentation derives. See [LICENSE](LICENSE).
+this project's device protocol documentation derives. See [LICENSE](LICENSE) and
+[LICENSE.gpl](LICENSE.gpl).
 
 ## Acknowledgments
 
-- **Isaac Lozano** — the 2019 Linux kernel driver whose source provided the complete,
-  verified device protocol used by this project
-- **tshino** — [softcam](https://github.com/tshino/softcam), the MIT-licensed DirectShow
-  virtual camera library planned for the Windows sink
-- The GV-USB2 user community (aaproductions.net, iotku guide, VideoHelp forum members)
-  who documented the official Windows driver's behavior and quirks
-- **Colin Braun** — ongoing (2026) Rust kernel driver RFC work for this device
+- **Isaac Lozano**: the 2019 Linux kernel driver whose source provided the complete,
+  verified device protocol used by this project.
+- The GV-USB2 user community (aaproductions.net, the iotku guide, VideoHelp forum
+  members), who documented the official Windows driver's behaviour and quirks.
+- **Colin Braun**: Rust kernel driver RFC work for this device (2026).
+- **[Vrecord](https://github.com/amiaopensource/vrecord)** and its maintainers at AMIA
+  Open Source: the capture software Vrecord Qt6 builds on.
