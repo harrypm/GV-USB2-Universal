@@ -1531,3 +1531,21 @@ link Vrecord QT6. as it's first party supported capture app"
   files clean. The DLL was not built or loaded here.
 - Docs: AV-LOCK.md (state, where it is and how to turn it on, new row, still to do),
   WINDOWS-DRIVER.md 3 and 7, INSTALL-WINDOWS.md (experimental switch), README roadmap.
+- Local runners (Forgejo, GV-USB2-Universal-ci, branch `av-lock`, run 7, CI-only commit
+  on top of 7b5a28a), all four jobs succeeded:
+  - ubuntu-24.04 (gcc 13.3): test-avlock, test-audio-lock, test-assembler under ASan +
+    UBSan: all passed, nothing reported. `make` + `make check` (4 tests): all passed, no
+    compiler warnings. cmake + ctest: 3/3.
+  - macos-15-intel (Apple clang 17): `make` + `make check`: all passed, no warnings.
+    (The macOS job of the earlier run 5 also finished: passed.)
+  - ubuntu-24.04-arm (gcc 13.3): test-avlock alone: passed. No libusb there, so
+    test-audio-lock did not run on arm64.
+  - windows-cross (mingw-w64 gcc 13 on ubuntu-24.04, libusb 1.0.30 with the project's
+    patch): gvusb2-dshow.dll, gvusb2-capture.exe and the three test programs build and
+    link, no warnings in the project's code; the DLL needs only system DLLs. Not run.
+    Artifact `gvusb2-windows-cross`. The first attempt (run 6) failed in an existing
+    file, src/windows/dshow/common.cpp: Ubuntu's mingw-w64 dshow.h pulls in strsafe.h,
+    which bans `_snwprintf`; the CI job now defines STRSAFE_NO_DEPRECATE. The documented
+    MSYS2 build is not affected (its headers passed the syntax check), the source was
+    not changed.
+- Not done: the DLL built with the documented MSYS2 toolchain, anything on a stick.

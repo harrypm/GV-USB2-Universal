@@ -123,10 +123,20 @@ Every scenario reaches the locked state 23 s after the start (one: 36 s). The sa
 pass with ten other random seeds (`--seed 0` to `9`); the worst figures over those are
 at most a quarter above the table's, most of them within 5 %.
 
-The same table, figure for figure, comes out on Linux x86-64 (gcc 13.3, also built
-with the address and undefined-behaviour sanitizers: nothing reported) and on Linux
-arm64 (gcc 13.3). On Linux x86-64 it also ran through `make check` and through
-CMake and `ctest`. Not yet run on macOS or through the Windows CMake build.
+The same table, figure for figure, comes out on Linux x86-64 (gcc 13.3), Linux arm64
+(gcc 13.3) and macOS x86-64 (Apple clang 17). Where the offline tests ran
+(2026-12-25, local runners):
+
+| System | What ran |
+|---|---|
+| Linux x86-64, gcc 13.3 | test-avlock, test-audio-lock and test-assembler built with the address and undefined-behaviour sanitizers: all pass, nothing reported. `make` and `make check`, CMake and `ctest`: all pass, no compiler warnings. |
+| macOS 15 x86-64, Apple clang 17 | `make` and `make check`: all pass, no compiler warnings. |
+| Linux arm64, gcc 13.3 | test-avlock only (no libusb on that runner): passes. |
+| Windows x86-64, gcc 16.2 (MSYS2) | the library, the three tests and `gvusb2-capture` built by hand: tests pass, no compiler warnings. The DirectShow sources were syntax-checked only. |
+| Windows, cross-built on Linux (mingw-w64, gcc 13) | `gvusb2-dshow.dll` and `gvusb2-capture.exe` build and link. Not run. |
+
+None of this involves a stick. The DirectShow filter with the lock has not been loaded
+or run.
 
 The converter on its own, two tones at -1.9 dBFS, 16-bit in and out: signal to noise
 92.9 to 93.1 dB at ratios of +22, -350 and ±6000 ppm, with tones from 997 Hz to
