@@ -87,6 +87,11 @@ Every scenario reaches the locked state 23 s after the start (one: 36 s). The sa
 pass with ten other random seeds (`--seed 0` to `9`); the worst figures over those are
 at most a quarter above the table's, most of them within 5 %.
 
+The same table, figure for figure, comes out on Linux x86-64 (gcc 13.3, also built
+with the address and undefined-behaviour sanitizers: nothing reported) and on Linux
+arm64 (gcc 13.3). On Linux x86-64 it also ran through `make check` and through
+CMake and `ctest`. Not yet run on macOS or through the Windows CMake build.
+
 The converter on its own, two tones at -1.9 dBFS, 16-bit in and out: signal to noise
 92.9 to 93.1 dB at ratios of +22, -350 and ±6000 ppm, with tones from 997 Hz to
 19 997 Hz, and 93.0 dB in the five-minute run while the loop moves the ratio. That is

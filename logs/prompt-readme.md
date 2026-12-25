@@ -1485,3 +1485,11 @@ link Vrecord QT6. as it's first party supported capture app"
 - Changed before the first run, from thinking the model through: arrivals more than
   10 ms off are left out of the time filters instead of clipped (a burst after a
   stall would have bent the filter's rate), and the loop works on a low-passed error.
+- Local runners (Forgejo, GV-USB2-Universal-ci, branch `av-lock`, run 5, CI-only commit
+  983cb84 with .forgejo/workflows/avlock-check.yml):
+  - ubuntu-24.04 (x86-64, gcc 13.3): avlock with ASan + UBSan: all passed, nothing
+    reported; `make check`: test-avlock, test-assembler, test-webcam-shared all passed,
+    no compiler warnings; cmake + ctest: 2/2 passed.
+  - ubuntu-24.04-arm (gcc 13.3): avlock alone, default seed and seed 3: all passed,
+    13.3 s; same figures as x86-64. `make check` skipped there (no libusb dev files).
+  - macos-15-intel: still waiting for the runner when this was written. Not run.
