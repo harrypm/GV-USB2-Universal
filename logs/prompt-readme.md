@@ -1549,3 +1549,26 @@ link Vrecord QT6. as it's first party supported capture app"
     MSYS2 build is not affected (its headers passed the syntax check), the source was
     not changed.
 - Not done: the DLL built with the documented MSYS2 toolchain, anything on a stick.
+
+### Follow-up - "Yes, you can build." (2026-12-25): the Windows build with the documented toolchain, installed
+
+- Asked where (standing rule: no build folders on the workstation without a yes for the
+  exact path): `L:\gvusb2-build`, and to install with a backup of the driver in use.
+- Source: `av-lock` a1f945e, clean tree. MSYS2 UCRT64, gcc 16.2.0.
+  - `scripts/windows/build-libusb.sh /l/gvusb2-build/libusb`: libusb 1.0.30, SHA-256
+    checked, patch applied, 39 s. Warnings in libusb's own os/windows_winusb.c only.
+  - `cmake -S . -B /l/gvusb2-build/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    -DGVUSB2_LIBUSB_DIR=L:/gvusb2-build/libusb` (libusb 1.0.30 found, static),
+    `cmake --build`: 26/26, no warnings in the project's code. `ctest`: 3/3 passed
+    (assembler, avlock 6.5 s, audio-lock 4.2 s).
+  - gvusb2-dshow.dll 2 262 036 bytes (sha256 5A8585496145EC4E...), gvusb2-capture.exe
+    1 004 847 bytes (7AFCAA5B44059426...); both need only system DLLs.
+  - Folder 13.8 MB. L: free 69.82 GB before, 69.81 GB after.
+- Backup of the installed driver (10 December build: dll 0CC00A548374F89F..., exe
+  585AD81FC4910095...) in `%LOCALAPPDATA%\Programs\GV-USB2-Universal.backup-2026-12-10`.
+- `scripts\windows\install-windows.ps1 -Build L:\gvusb2-build\build`: installed per user,
+  registered "GV-USB2" and "GV-USB2 Audio"; installed dll hash = built dll hash.
+- Without a stick (04BB:0532 not present): `ffmpeg -list_devices` shows both devices,
+  `-list_options` gives the four video formats and 48 kHz 16-bit stereo, so the new DLL
+  loads and its filters are created. `gvusb2-capture --help` shows `--audio-lock`.
+- `AudioLock` is not set: the lock is off. Nothing captured: still no measurement.
