@@ -17,6 +17,7 @@ untouched, with the 48 kHz 16-bit audio.
 > support for the driver on all three systems: Linux, Windows and macOS.
 > [Capture with Vrecord](#capture-with-vrecord) ·
 > [Download Vrecord](https://github.com/harrypm/vrecord/releases)
+
 ## Status
 
 | System | What you get | State | Guides |
