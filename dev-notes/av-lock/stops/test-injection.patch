@@ -1,0 +1,79 @@
+diff --git a/src/libgvusb2/audio.c b/src/libgvusb2/audio.c
+index 194a03f..d47a561 100644
+--- a/src/libgvusb2/audio.c
++++ b/src/libgvusb2/audio.c
+@@ -132,6 +132,36 @@ static void LIBUSB_CALL aud_cb(struct libusb_transfer *t)
+     /* the transfer completed with its last packet (see stream.c) */
+     const int64_t now = gvusb2_now_ns();
+     int i, retry, resubmitted = 0;
++    {   /* TEST: the packet sizes of the first transfers */
++        static int ncb; static int64_t t0;
++        if (!t0) t0 = now;
++        if ((ncb < 44 || (ncb % 125) == 0) && getenv("GVUSB2_DBG_PKTS")) {
++            int k, sum = 0; char line[256]; int o = 0;
++            for (k = 0; k < t->num_iso_packets; k++) { sum += (int)t->iso_packet_desc[k].actual_length; o += snprintf(line + o, sizeof(line) - (size_t)o, " %u", t->iso_packet_desc[k].actual_length); }
++            {   /* mean |sample| of the two channels, taking this transfer's first byte as the start of a frame */
++                static uint8_t cat[8 * 256]; int n = 0, q; long e0 = 0, e1 = 0;
++                for (k = 0; k < t->num_iso_packets; k++) { memcpy(cat + n, t->buffer + (size_t)k * 256, t->iso_packet_desc[k].actual_length); n += (int)t->iso_packet_desc[k].actual_length; }
++                for (q = 0; q + 3 < n; q += 4) { e0 += labs((long)(int16_t)(cat[q] | cat[q + 1] << 8)); e1 += labs((long)(int16_t)(cat[q + 2] | cat[q + 3] << 8)); }
++                fprintf(stderr, "PKT %2d %7.1f ms sum %4d first %3u | ch0 %5ld ch1 %5ld\n", ncb, (now - t0) * 1e-6, sum, t->iso_packet_desc[0].actual_length, n ? e0 * 4 / n : 0, n ? e1 * 4 / n : 0);
++            }
++        }
++        ncb++;
++    }
++    {   /* TEST: hold the event thread for a known time. GVUSB2_DBG_STALL="ms,ms,..." one every 6 s,
++         * the first GVUSB2_DBG_STALL_START seconds (default 10) after the first audio callback */
++        static int list[16], nlist = -1, idx; static int64_t next;
++        if (nlist < 0) {
++            const char *e = getenv("GVUSB2_DBG_STALL"), *s = getenv("GVUSB2_DBG_STALL_START"); nlist = 0;
++            while (e && *e && nlist < 16) { list[nlist++] = atoi(e); e = strchr(e, ','); if (e) e++; }
++            next = now + (s ? atoi(s) : 10) * 1000000000LL;
++        }
++        if (idx < nlist && now >= next) {
++            fprintf(stderr, "STALL %lld %d\n", (long long)now, list[idx]);
++            gvusb2_sleep_us((unsigned)list[idx++] * 1000u);
++            next = gvusb2_now_ns() + 6000000000LL;
++        }
++    }
++
+ 
+     if (t->status == LIBUSB_TRANSFER_COMPLETED ||
+         (t->status != LIBUSB_TRANSFER_CANCELLED &&
+@@ -144,13 +174,14 @@ static void LIBUSB_CALL aud_cb(struct libusb_transfer *t)
+             /* not one after the other on the bus yet (see the top) */
+             c->a_round++;
+             first_round = 1;
++            if (c->a_round == GVUSB2_AUD_TRANSFERS) fprintf(stderr, "ROUND1END %lld\n", (long long)now);
+         } else if (AUD_GAPFILL) {
+             const int64_t f = gvusb2_audgap_transfer(
+                 &c->agap, now, GVUSB2_AUD_PACKETS * 1000000LL,
+                 GVUSB2_AUDIO_RATE);
+ 
+             if (f > 0) {
+-                c->astats.holes++;
++                c->astats.holes++; fprintf(stderr, "HOLE %lld %lld\n", (long long)now, (long long)f);
+                 c->astats.hole_frames += (uint64_t)f;
+                 gvusb2_audio_ring_put(c, NULL,
+                                       (size_t)f * GVUSB2_AUDIO_FRAME);
+@@ -183,6 +214,7 @@ static void LIBUSB_CALL aud_cb(struct libusb_transfer *t)
+ 
+                     pad -= pad % GVUSB2_AUDIO_FRAME;
+                     c->astats.hole_frames += pad / GVUSB2_AUDIO_FRAME;
++                    fprintf(stderr, "PAD %lld %d %d\n", (long long)now, (int)pad, (int)got);
+                     gvusb2_audio_ring_put(c, NULL, pad);
+                 }
+             }
+@@ -339,6 +371,13 @@ static int adc_init(gvusb2_ctx *c)
+     if (r) return r;
+     r = gvusb2_reg_write(c, 0x0500, 0x00);   /* AC97 off */
+     if (r) return r;
++    {   /* TEST: GVUSB2_DBG_I2S=1: I2S off and on again; =2: also the two GPIO lines low and back */
++        const char *e = getenv("GVUSB2_DBG_I2S");
++        if (e && *e >= '1') {
++            if (*e >= '2') { gvusb2_reg_set_mask(c, 0x0000, 0x30, 0x00); gvusb2_sleep_us(20000); gvusb2_reg_set_mask(c, 0x0000, 0x30, 0x10); gvusb2_sleep_us(20000); }
++            gvusb2_reg_write(c, 0x050c, 0x00); gvusb2_sleep_us(20000);
++        }
++    }
+     return gvusb2_reg_write(c, 0x050c, 0x01);   /* I2S on */
+ }
+ 

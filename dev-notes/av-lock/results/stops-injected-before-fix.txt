@@ -1,0 +1,28 @@
+=== 3 audio transfers in flight (24 ms); the event thread held in an audio callback for the times listed, one every 6 s (code before the fix)
+locktest resample 51.2 s: frames 1254, audio bytes 9767608 (323.7 ms short of 47998.9 Hz x time), lock state 1 ratio +6000.0 ppm error +102.923 ms in 2441760 out 2451283 resyncs 0; iso_err v 0 a 0, desyncs 0, partial 0, dropped 0
+  pause ms   at s | audio missing before / after (ms)   lost | audio callbacks after the pause: ms between them
+        10   10.0 |     3.32     3.31                    -0.0 | 1 8 8 8 8 8 8 8 8 8 8 8 8
+        20   16.0 |     3.31    29.97                   +26.7 | 0 9 13 13 8 8 8 8 8 8 8 8 8
+        30   22.1 |    29.96    69.98                   +40.0 | 0 20 13 13 8 8 8 8 8 8 8 8 8
+        40   28.1 |    69.97   119.30                   +49.3 | 0 12 13 13 8 8 8 8 8 8 8 8 8
+        60   34.2 |   119.30   189.96                   +70.7 | 0 12 13 13 8 8 8 8 8 8 8 8 8
+       100   40.2 |   189.95   297.95                  +108.0 | 0 13 13 13 8 8 8 8 8 8 8 8 8
+=== 8 audio transfers in flight (64 ms); the event thread held in an audio callback for the times listed, one every 6 s (code before the fix)
+locktest resample 57.3 s: frames 1405, audio bytes 10914008 (423.9 ms short of 47998.9 Hz x time), lock state 1 ratio +6000.0 ppm error +142.172 ms in 2728320 out 2737813 resyncs 0; iso_err v 0 a 0, desyncs 0, partial 0, dropped 0
+  pause ms   at s | audio missing before / after (ms)   lost | audio callbacks after the pause: ms between them
+        30   10.0 |    29.71    29.71                    -0.0 | 0 0 0 8 8 8 8 8 8 8 8 8 8
+        50   16.1 |    29.71    29.70                    -0.0 | 0 0 0 0 0 3 8 8 8 8 8 8 8
+        60   22.1 |    29.70    56.36                   +26.7 | 0 0 0 0 0 0 9 8 8 8 8 8 13
+        70   28.2 |    56.36   109.69                   +53.3 | 0 0 0 0 0 0 13 8 8 8 13 13 13
+        80   34.3 |   109.68   163.01                   +53.3 | 0 0 0 0 0 0 12 8 8 8 13 13 13
+       100   40.4 |   163.00   256.33                   +93.3 | 0 0 0 0 0 0 8 13 13 13 13 13 13
+       150   46.5 |   256.33   402.99                  +146.7 | 0 0 0 0 0 0 12 13 13 13 13 13 13
+=== 32 audio transfers in flight (256 ms); the event thread held in an audio callback for the times listed, one every 6 s (code before the fix)
+locktest resample 51.2 s: frames 1235, audio bytes 9699996 (644.2 ms short of 47998.9 Hz x time), lock state 1 ratio -6000.0 ppm error -98.665 ms in 2424960 out 2415356 resyncs 0; iso_err v 0 a 0, desyncs 0, partial 0, dropped 0
+  pause ms   at s | audio missing before / after (ms)   lost | audio callbacks after the pause: ms between them
+       100   10.0 |   157.39   157.39                    -0.0 | 0 0 0 0 0 0 0 0 0 0 0 0 0
+       200   16.1 |   157.39   157.38                    -0.0 | 0 0 0 0 0 0 0 0 0 0 0 0 0
+       250   22.3 |   157.37   184.10                   +26.7 | 0 0 0 0 0 0 0 0 0 0 0 0 0
+       270   28.6 |   184.09   237.43                   +53.3 | 0 0 0 0 0 0 0 0 0 0 0 0 0
+       300   34.9 |   237.43   357.42                  +120.0 | 0 0 0 0 0 0 0 0 0 0 0 0 0
+       400   41.2 |   357.41   624.08                  +266.7 | 0 0 0 0 0 0 0 0 0 0 0 0 0

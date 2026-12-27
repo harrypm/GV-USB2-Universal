@@ -79,8 +79,15 @@ master as of 2026-12-08; worth sending upstream.
   place in the transfer; independent of when the callback runs. The audio lock runs on
   them, and the DirectShow pins place their first sample with them (2026-12-27, see 7);
   after that the sample times stay seq x frame period and sample count.
-- Audio (`audio.c`): interface 2, altsetting with 0x84, ADC init, 8 × 8 iso transfers,
-  ~1 s ring, delivery thread. **The audio is a byte stream**: packets are mostly 192 B
+- Audio (`audio.c`): interface 2, altsetting with 0x84, ADC init, 16 × 8 iso transfers
+  (8 until 2026-12-27), ~1 s ring, delivery thread. **The stream stops on the bus when
+  no transfer is queued** (the event thread held up for longer than the 128 ms in
+  flight), and that audio is gone with no packet flagged; transfers queued after a stop,
+  and the whole first round of a stream, start 5.3 ms apart with a short first packet
+  (libusb's fallback when WinUSB cannot continue the stream). So the first round is not
+  used, and a stop is found from the callback times and filled with silence
+  (`audgap.c`; stats `holes`, `hole_frames`). Measured 2026-12-27, see 7 and
+  [AV-LOCK.md](AV-LOCK.md#27-december-where-the-audio-went). **The audio is a byte stream**: packets are mostly 192 B
   but also 190 / 194 / 126 / 128 / 226 (measured); samples straddle packets, so packets
   are never trimmed. A lost packet becomes 1 ms of silence (the sample count stays a
   clock); an overrun drops whole frames only.
@@ -261,9 +268,13 @@ relative to the graph start `tStart` that ffmpeg adds back.
   capture start to the next: measured 2026-12-26 over 20 starts, audio about 16 ms early
   when the video started at once, about 18 ms late when the stick had to lock first
   (700 ms), single starts 7 ms either side
-  ([dev-notes/av-lock](../dev-notes/av-lock/README.md)). **The new anchoring has been
-  compiled, not built into a driver and not measured.** Every figure below is from
-  before it.
+  ([dev-notes/av-lock](../dev-notes/av-lock/README.md)).
+- **Measured 2026-12-27.** The bus-time anchoring alone still gave two groups (-32 to
+  -27 ms on a quick start, 0 to +1 ms on a slow one): the audio pin had anchored in the
+  first round of audio transfers, which lacks 38 ms (see 3). With that round not used
+  as well: **-0.8 to +1.3 ms over 10 starts**, PAL and NTSC, quick and slow, no frame
+  missing. The cost: on a quick start the audio in the file begins up to 133 ms after
+  the picture. The 8 December figures below are from before both changes.
 
 ### Why there is drift
 

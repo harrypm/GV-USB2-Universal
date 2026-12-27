@@ -91,10 +91,22 @@ Push-Location $out
 try {
     & $fp -v error -select_streams a:0 -show_entries stream=time_base -of csv=p=0 audio.nut | Set-Content atb.txt
     & $fp -v error -select_streams a:0 -show_entries packet=pts,duration -of csv=p=0 audio.nut | Set-Content apkts.csv
-    cmd /c "`"`"$ff`" -v error -i audio.nut -f s16le -ac 2 - | `"$tools\avtest-reduce.exe`" 997 beeps.csv tone.csv 2>reduce-err.txt`""
-    $red = $LASTEXITCODE
+    function Reduce([string]$af) {
+        cmd /c "`"`"$ff`" -v error -i audio.nut $af -f s16le -ac 2 - | `"$tools\avtest-reduce.exe`" 997 beeps.csv tone.csv 2>reduce-err.txt`""
+        $script:red = $LASTEXITCODE
+        return @(Get-Content beeps.csv -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch '^#' }).Count
+    }
+    # The stick can deliver the two channels swapped (seen 2026-12-27, a state of the stick that
+    # outlasts a capture): then the beep is on the right. Swapped back for the analysis, and said so.
+    $chan = 'channels: as sent (beep on the left)'
+    $nb = Reduce ''
+    if ($nb -lt 2) {
+        $nb2 = Reduce '-af "pan=stereo|c0=c1|c1=c0"'
+        if ($nb2 -gt $nb) { $chan = "channels: SWAPPED by the capture (beep on the right, $nb2 beeps there, $nb on the left); swapped back for the analysis" }
+        else { $nb = Reduce '' }
+    }
     $head = @("run ${Label}: standard $Standard, lock $Lock, path $Path, $Seconds s, $(Get-Date -Format 'yyyy-MM-dd HH:mm')",
-        "capture exit code $code; audio.nut $((Get-Item audio.nut).Length) bytes; reduce exit $red")
+        "capture exit code $code; audio.nut $((Get-Item audio.nut).Length) bytes; reduce exit $red", $chan)
     $rep = & py -I "$tools\avtest-stats.py" . $Standard 2>&1 | ForEach-Object { "$_" }
     $drv = @()
     if (Test-Path driver.log) { $drv = @("driver log, lines about the lock, errors and drops:") + @(Select-String -Path driver.log -Pattern 'lock|error|drop|desync|overrun|lost' | ForEach-Object { "  " + $_.Line }) }

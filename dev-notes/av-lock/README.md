@@ -31,6 +31,7 @@ One stick, one reference, one PC, one night.
 | `avtest-stats.py` | The report: frames and gaps, flash against beep, the tone's phase as the audio clock against the source to a fraction of a sample. No dependencies. |
 | `callback-timing/` | libgvusb2 with one record per USB transfer callback (`callback-timing.patch`, applies to 9bd0e87), a test program on the library alone (`locktest.c`), the dump for `gvusb2-capture` (`dbgdump.c`), the statistics (`cbstats.py`) and the queue-depth A/B (`ab-queue.ps1`). |
 | `stamp-dump.c`, `stamp-stats.py` | Writes out the `t_ns` of every frame and chunk and their scatter about a line. **Built, not run yet** (the session ended first). |
+| `stops/` | 27 December: `test-injection.patch` (switches to hold the event thread up for set times, `GVUSB2_DBG_STALL`, `GVUSB2_DBG_STALL_START`; print packet sizes, `GVUSB2_DBG_PKTS`; toggle the ADC lines, `GVUSB2_DBG_I2S`; log each padding and hole; never for a release), `holetest.c` (the library alone: each chunk's position, bus time and level), `holestats.py`, `stall.py`, `startfill.py`, `padwhere.py`, `bytehist.py`, `chanflip.py`, `chan.py`, `dc.py`, `usbreset.c`. |
 
 Two ways of reading the same capture are used and they agree to 0.01 ppm on every
 clean run: the beep against the flash frame's time stamp, and the tone's phase against
@@ -126,6 +127,103 @@ tinterlace). Which one is right is open.
 - With the lock on, an audio chunk carried the time stamp of the input chunk it was
   completed from, up to a chunk (10 ms) later than its own last sample. Fixed in the
   branch, with a check in `tests/test-audio-lock.c` that fails on the old code.
+
+## 2026-12-27: where the audio went, and the start offset
+
+Same rig and stick. Drivers: the 9465064 build, then the working tree with the changes
+below. The test builds were single programs in the session's temp folder.
+
+### Holding the event thread up on purpose
+
+The library alone, playout running, the event thread held inside an audio callback for
+a set time once every 6 s. Audio lost per pause, code before the fix
+(`results/stops-injected-before-fix.txt`):
+
+| In flight | No loss up to | Pause -> audio lost |
+|---|---|---|
+| 3 transfers (24 ms) | 10 ms | 20 -> 26.7, 30 -> 40.0, 40 -> 49.3, 60 -> 70.7, 100 -> 108.0 ms |
+| 8 (64 ms, the default until now) | 50 ms | 60 -> 26.7, 70 -> 53.3, 80 -> 53.3, 100 -> 93.3, 150 -> 146.7 ms |
+| 32 (256 ms) | 200 ms | 250 -> 26.7, 270 -> 53.3, 300 -> 120.0, 400 -> 266.7 ms |
+
+No packet was flagged and no transfer failed (`iso_err 0`); every transfer came back
+with its usual size. After a stop each transfer queued again starts about 5.3 ms after
+the one before (callbacks 13 ms apart instead of 8) with its first packet short (128 of
+192 bytes). That is libusb's fallback when WinUSB cannot continue the stream
+(`ContinueStream`, libusb's windows_winusb.c), and it loses more than the pause.
+
+So a pause of the event thread longer than the audio transfers in flight stops the
+stream on the bus, and that audio is gone without a trace. The pauses measured on this
+PC on 26 December (20 to 40 ms about once a second, 77 ms at most) cross 64 ms now and
+then, which fits losses of 13 to 156 ms in the long runs. Why the runs with the lock
+off and with `SLIP` had none is still not known.
+
+Without any pause put in, 90 s each with 3, 5, 8 and 32 in flight lost nothing
+(`results/queue-depth-90s.txt`), but the PC was quiet then: no pause over 20 ms in any
+of them except at the stop.
+
+### The start of every stream
+
+The first round of transfers is queued the same way: 13 ms apart, first packet short
+(`results/start-first-round.txt`). With 8 in flight the first 100 ms lack 38 ms of
+audio. A DirectShow pin that anchors its first sample in that stretch places the whole
+file's audio that much early. With the bus-time anchoring of 9465064, 8 starts
+(`results/anchor-*.txt`):
+
+| Video started in | Audio - video at the first flash |
+|---|---|
+| 15 to 32 ms (the audio pin anchors in the first round) | -31.7, -31.7, -31.8 (PAL), -27.3, -27.3 ms (NTSC) |
+| 718 to 734 ms (the first round is over by then) | +0.3, +1.2, +0.4 ms |
+
+### The changes (src/libgvusb2, Windows only)
+
+- The first round of audio transfers is not used: the audio starts with the second,
+  208 ms after the audio start.
+- 16 audio transfers in flight (128 ms, as the video) instead of 8.
+- `audgap.c`: a stop is found from the callback times (every callback of a window of
+  24 at least 4 ms later than the row of transfers allows) and filled with silence; a
+  transfer that comes back more than 32 bytes short is made up at once. Counted in
+  `gvusb2_audio_stats.holes` and `hole_frames`, and in the driver log. Model test:
+  `tests/test-audgap.c`.
+
+On macOS and Linux only the number of transfers changes: nothing has been measured
+there.
+
+### Measured with the changes
+
+- **Start offset**, 10 starts through the DirectShow devices, lock off
+  (`results/fix2-*.txt`): audio - video at the first flash **-0.81 to +1.30 ms**, PAL and
+  NTSC, video started in 15 to 31 ms (3 starts) or 734 to 735 ms (7). Drift -22.49 to
+  -22.76 ppm. No frame missing, no gap in the audio time stamps. A 30 s run with the
+  final build (`results/final-pal.txt`): -0.81 ms. In the file the audio now begins up
+  to 133 ms after the picture on a quick start (the first round is gone).
+- **Pauses put in**, lock off, 16 in flight (`results/stops-injected-fix.txt`): eight
+  pauses of 50 to 500 ms; audio time against bus time after each within -0.43 to
+  +0.29 ms of before; 67 s ending at -0.09 ms. A first version that filled the stops but
+  did not make up short transfers ended at -23.4 ms (-0.3 to -6.1 ms per pause).
+- **With `RESAMPLE` it is not fixed**: the silence goes in about 0.2 s after the gap,
+  the lock has started pulling by then, and after pauses of 200 and 300 ms it was 28 ms
+  out each time and still acquiring at the end. Either the delivery waits until the
+  detector has seen past a stop, or the lock does not chase errors that come and go.
+- `hole_frames` shows 4 to 6 ms on every capture: that is the stop of the capture, when
+  stopping the video holds the audio transfers up (callbacks 26 ms apart) and they come
+  back short (`results/padding-at-the-stop.txt`). It is in no file.
+
+### The stick started swapping left and right
+
+From about 20:20 on (the last runs checked with the right order ended at 19:47; the
+runs in between were not checked) the stick delivers the channels swapped: the beep
+arrives on the right. The driver of 25 December gives the same. The levels show where:
+the two analog paths differ by about 3.5 % in gain, and the beep (peak 9250, before
+9242 to 9253) and the tone (4457, before 4453 to 4455) kept theirs; a swapped cable
+would have moved both. So the samples are paired the other way after the ADC, in the
+stick. Every packet is a whole number of frames (`results/bytes-per-transfer.txt`).
+
+Not changed by: a libusb device reset (libusbK's reset), turning the I2S input off and
+on (three times), 24 stream stops of 100 to 1000 ms (`results/channel-swap.txt`).
+Toggling the ADC's two GPIO lines once gave the right order for a moment. Whether
+unplugging the stick clears it is the next test. A driver cannot see this in the data;
+`avtest-run.ps1` now finds the beep on either side and says so in its report (the
+timing is not affected).
 
 ## Files in `results/`
 

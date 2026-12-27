@@ -3,9 +3,11 @@
 **State: in libgvusb2, off by default, experimental. Measured on a stick on 2026-12-26:
 it holds the two together to 0.3 ms while the stick's audio arrives whole, and it did
 not survive an hour.** In the long captures the stick's audio stream lost data on the
-way in (not the lock's doing, cause not established), and the lock's answer to that is
-audible and in one case left the file 620 ms out. See
-[On a stick](#on-a-stick-2026-12-26). The lock (`src/libgvusb2/avlock.c`) runs inside
+way in, and the lock's answer to that is audible and in one case left the file 620 ms
+out. The cause was found on 2026-12-27 (the audio's USB queue ran dry while the host
+was busy) and is filled in on Windows now; the lock still reacts to such a gap before
+the fill arrives. See [On a stick](#on-a-stick-2026-12-26). The lock
+(`src/libgvusb2/avlock.c`) runs inside
 the library when it is switched on (see
 [Where it is and how to turn it on](#where-it-is-and-how-to-turn-it-on)). The numbers
 under [Results](#results) come from a model of the clocks and of USB delivery
@@ -247,26 +249,63 @@ the end. The NTSC and `gvusb2-capture` files end in sync, with the repairs in th
 - Point 5 under "What the results say" holds for losses that are counted (frame
   numbers, packets flagged as lost). This one is not counted anywhere.
 
-**The offset at the start is not repeatable** (lock on or off, old driver or new):
+**The offset at the start was not repeatable** (lock on or off, old driver or new):
 about 16 ms audio early when the video starts at once, about 18 ms late when the stick
-has to lock first (700 ms), single starts 7 ms either side. The DirectShow pins put
-their first sample at the moment it reached them. In the branch they now take the bus
-time stamps instead; that compiles and has not been measured.
+has to lock first (700 ms), single starts 7 ms either side.
+
+### 27 December: where the audio went
+
+Details and every record: [dev-notes/av-lock](../dev-notes/av-lock/README.md#2026-12-27-where-the-audio-went-and-the-start-offset).
+
+**The cause.** With the event thread held up on purpose inside an audio callback, the
+audio stream stops on the bus as soon as the pause is longer than the transfers in
+flight cover (8 transfers, 64 ms, then): a 60 ms pause lost 27 ms of audio, 100 ms lost
+93 ms, 150 ms lost 147 ms. No packet is flagged and every transfer comes back with its
+usual size. The transfers queued after a stop start 5.3 ms apart (libusb's fallback
+when WinUSB cannot continue the stream), which loses more on top. The pauses measured
+on that PC (20 to 40 ms once a second, up to 77 ms) cross 64 ms now and then, which
+fits the losses of 13 to 156 ms in the long runs. Why only the `RESAMPLE` runs had them
+is still not known.
+
+**The start offset** had the same cause. The first round of transfers of every stream
+is queued that way too, and with 8 in flight the first 100 ms lack 38 ms of audio. The
+bus-time anchoring alone left two groups (-32 to -27 ms when the audio pin anchored in
+that stretch, 0 to +1 ms when it did not).
+
+**What changed (libgvusb2, Windows only):** the first round of audio transfers is not
+used; 16 transfers in flight (128 ms, as the video); a stop is found from the callback
+times and filled with silence, and a transfer that comes back short is made up
+(`src/libgvusb2/audgap.c`, `tests/test-audgap.c`; counted as `holes` / `hole_frames`).
+Measured with the lock off:
+
+| | Before | After |
+|---|---|---|
+| Start offset, audio - video at the first flash | -32 to +1 ms (two groups) | -0.8 to +1.3 ms (10 starts, PAL and NTSC, quick and slow) |
+| Pauses of 50 to 500 ms put in | lost 0 to 267 ms each, kept as a step | within -0.43 to +0.29 ms after each |
+| Cost | | the first 208 ms of audio after a start are not delivered |
+
+**With `RESAMPLE` it is not fixed:** the silence goes in about 0.2 s after the gap, and
+by then the lock has started pulling; after pauses of 200 and 300 ms it was 28 ms out
+each time.
+
+**Also seen:** from one point in the evening on, the stick delivered left and right
+swapped, with the old driver too, and a USB reset did not clear it. The levels show it
+happens after the stick's ADC. Not explained yet; see the dev notes.
 
 ## Still to do
 
-1. **Find the lost audio.** Catch a loss with the transfer callbacks recorded
-   (dev-notes/av-lock/callback-timing), and try it with fewer transfers in flight to
-   see whether a completion gap is the cause. Then either more transfers in flight, or
-   the loss detected from the time stamps and filled with silence and counted, or both.
-   This matters with the lock off as well.
-2. **What the lock does with a hole it cannot explain**: stretching for seconds is
-   the wrong answer to missing data, and a second resync threshold is not a repair.
-3. Measure the start offset with the new anchoring, and the time stamps' own jitter
-   (`stamp-dump`, built and not run), to replace the model's assumed delivery figures.
-4. An hour, PAL and NTSC, lock on, with nothing lost, before it can be on by default.
-   A VCR as the source has not been tried at all.
-5. A signal break (see 6 above).
+1. **The lock and a filled gap**: hold the audio back until the gap detector has seen
+   past a stop (about 0.2 s more latency), or make the lock ignore errors that come and
+   go. Stretching for seconds is the wrong answer to missing data either way.
+2. Long captures with the changes, lock off and on, PAL and NTSC, an hour each, with
+   the PC under ordinary load: does `holes` count what is lost, and does the file stay
+   in sync?
+3. The left/right swap: does unplugging the stick clear it, and what starts it?
+4. macOS and Linux: whether their first round and their stops behave the same (the
+   changes are Windows only until measured). The time stamps' own jitter (`stamp-dump`,
+   built and not run).
+5. An hour with nothing lost and the lock on before it can be on by default. A VCR as
+   the source has not been tried at all. A signal break (see 6 above).
 
 ## Run it
 

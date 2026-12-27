@@ -1,0 +1,60 @@
+=== 3 audio transfers in flight (24 ms), resample, PAL, 90 s, the library alone, no pauses put in
+locktest resample 91.5 s: frames 2261, audio bytes 17562000 (20.0 ms short of 47998.9 Hz x time), lock state 2 ratio +19.0 ppm error -0.010 ms in 4390080 out 4390152 resyncs 0; iso_err v 0 a 0, desyncs 0, partial 0, dropped 0
+after the first 3 s: 11066 audio and 11077 video callbacks over 88.6 s
+  audio cb to audio cb               n  11065  median   8.000  99 %   8.065  99.9 %   8.230  max   37.027 ms
+  video cb to video cb               n  11076  median   8.000  99 %   8.040  99.9 %   8.177  max    8.895 ms
+  audio cb: packets + ring           n  11066  median   0.003  99 %   0.006  99.9 %   0.016  max    0.125 ms
+  audio cb: whole (with resubmit)    n  11066  median   0.039  99 %   0.089  99.9 %   0.191  max    0.407 ms
+  video cb: packets + frames         n  11077  median   0.024  99 %   0.065  99.9 %   0.135  max    0.312 ms
+  video cb: whole (with resubmit)    n  11077  median   0.042  99 %   0.110  99.9 %   0.265  max    0.361 ms
+  no callback running (thread in libusb) n  22142  median   2.092  99 %   6.104  99.9 %   6.213  max   36.991 ms
+  gaps > 20 ms with no callback running: 1; times (s): 91.5(37)
+  callbacks longer than 10 ms: 0; 
+  audio: zero-length packets 1, bad packets 0, transfers not completed 0
+  audio bytes per transfer: min 1344 median 1536 max 1548; under 1400: 1
+  audio missing against time: -0.2 ms at the end (lowest in the last second); steps > 3 ms in a second: 0: 
+=== 5 audio transfers in flight (40 ms), resample, PAL, 90 s, the library alone, no pauses put in
+locktest resample 91.4 s: frames 2260, audio bytes 17542092 (34.7 ms short of 47998.9 Hz x time), lock state 2 ratio +22.3 ppm error -0.009 ms in 4385280 out 4385358 resyncs 0; iso_err v 0 a 0, desyncs 0, partial 0, dropped 0
+after the first 3 s: 11057 audio and 11066 video callbacks over 88.5 s
+  audio cb to audio cb               n  11056  median   8.000  99 %   8.038  99.9 %   8.236  max   53.016 ms
+  video cb to video cb               n  11065  median   8.000  99 %   8.039  99.9 %   8.174  max    8.313 ms
+  audio cb: packets + ring           n  11057  median   0.003  99 %   0.005  99.9 %   0.014  max    0.289 ms
+  audio cb: whole (with resubmit)    n  11057  median   0.035  99 %   0.068  99.9 %   0.155  max    0.342 ms
+  video cb: packets + frames         n  11066  median   0.024  99 %   0.042  99.9 %   0.099  max    0.273 ms
+  video cb: whole (with resubmit)    n  11066  median   0.040  99 %   0.079  99.9 %   0.141  max    0.342 ms
+  no callback running (thread in libusb) n  22122  median   0.358  99 %   7.881  99.9 %   7.997  max   52.734 ms
+  gaps > 20 ms with no callback running: 1; times (s): 91.5(53)
+  callbacks longer than 10 ms: 0; 
+  audio: zero-length packets 0, bad packets 0, transfers not completed 0
+  audio bytes per transfer: min 1472 median 1536 max 1540; under 1400: 0
+  audio missing against time: -0.1 ms at the end (lowest in the last second); steps > 3 ms in a second: 0: 
+=== 8 audio transfers in flight (64 ms), resample, PAL, 90 s, the library alone, no pauses put in
+locktest resample 91.4 s: frames 2261, audio bytes 17537292 (52.4 ms short of 47998.9 Hz x time), lock state 2 ratio +23.6 ppm error +0.013 ms in 4384320 out 4384391 resyncs 0; iso_err v 0 a 0, desyncs 0, partial 0, dropped 0
+after the first 3 s: 11059 audio and 11066 video callbacks over 88.6 s
+  audio cb to audio cb               n  11058  median   8.000  99 %   8.040  99.9 %   8.247  max   77.010 ms
+  video cb to video cb               n  11065  median   8.000  99 %   8.039  99.9 %   8.183  max    8.310 ms
+  audio cb: packets + ring           n  11059  median   0.003  99 %   0.005  99.9 %   0.013  max    0.200 ms
+  audio cb: whole (with resubmit)    n  11059  median   0.031  99 %   0.060  99.9 %   0.254  max    1.339 ms
+  video cb: packets + frames         n  11066  median   0.022  99 %   0.041  99.9 %   0.090  max    0.292 ms
+  video cb: whole (with resubmit)    n  11066  median   0.037  99 %   0.077  99.9 %   0.142  max    0.309 ms
+  no callback running (thread in libusb) n  22124  median   3.328  99 %   4.884  99.9 %   5.048  max   75.671 ms
+  gaps > 20 ms with no callback running: 1; times (s): 91.5(76)
+  callbacks longer than 10 ms: 0; 
+  audio: zero-length packets 0, bad packets 0, transfers not completed 0
+  audio bytes per transfer: min 1472 median 1536 max 1540; under 1400: 0
+  audio missing against time: -0.1 ms at the end (lowest in the last second); steps > 3 ms in a second: 0: 
+=== 32 audio transfers in flight (256 ms), resample, PAL, 90 s, the library alone, no pauses put in
+locktest resample 91.4 s: frames 2261, audio bytes 17506440 (183.8 ms short of 47998.9 Hz x time), lock state 2 ratio +22.7 ppm error -0.016 ms in 4376160 out 4376238 resyncs 0; iso_err v 0 a 0, desyncs 0, partial 0, dropped 0
+after the first 3 s: 11079 audio and 11061 video callbacks over 89.0 s
+  audio cb to audio cb               n  11078  median   8.000  99 %   8.040  99.9 %  13.002  max  269.023 ms
+  video cb to video cb               n  11060  median   8.000  99 %   8.038  99.9 %   8.160  max    8.410 ms
+  audio cb: packets + ring           n  11079  median   0.003  99 %   0.005  99.9 %   0.012  max    0.103 ms
+  audio cb: whole (with resubmit)    n  11079  median   0.025  99 %   0.049  99.9 %   0.112  max    0.329 ms
+  video cb: packets + frames         n  11061  median   0.023  99 %   0.041  99.9 %   0.129  max    0.400 ms
+  video cb: whole (with resubmit)    n  11061  median   0.038  99 %   0.077  99.9 %   0.183  max    0.415 ms
+  no callback running (thread in libusb) n  22139  median   6.815  99 %   7.109  99.9 %  12.994  max  268.996 ms
+  gaps > 20 ms with no callback running: 1; times (s): 91.6(269)
+  callbacks longer than 10 ms: 0; 
+  audio: zero-length packets 0, bad packets 0, transfers not completed 0
+  audio bytes per transfer: min 1472 median 1536 max 1540; under 1400: 0
+  audio missing against time: 410.2 ms at the end (lowest in the last second); steps > 3 ms in a second: 1: 92s:+410

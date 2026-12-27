@@ -252,8 +252,9 @@ driver first (`sudo modprobe -r gvusb2`). One-time udev rule:
 - **Audio locked to the video clock**, so long captures hold sync without a correction.
   The lock is in the library and can be switched on (Windows devices and
   `gvusb2-capture`), but it is off by default and experimental: on a stick it held
-  sync to 0.3 ms, and the hour-long captures failed on audio lost before it. See
-  [AV-LOCK.md](docs/AV-LOCK.md).
+  sync to 0.3 ms, and the hour-long captures failed on audio lost before it. That loss
+  (the audio's USB queue running dry while the PC is busy) is filled in on Windows
+  now; the lock does not cope with it yet. See [AV-LOCK.md](docs/AV-LOCK.md).
 - **Linux**: the Rec. 601 level calibration in the kernel driver. It still starts with
   contrast 128, where the user-space core now uses calibrated values per standard.
 - **macOS**: install and test the camera extension with a paid developer team; a Core

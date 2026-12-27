@@ -1,0 +1,60 @@
+=== where the padding goes: holetest, PAL, 5 s, run 1
+holetest off: frames 124 (dropped 0, partial 0), audio bytes 1110516, iso_err 0, overruns 0, holes 0, silence put in 0.00 ms
+  first chunk's bus time = 0; chunks 592 over 6.31 s
+       -18.2 ms  first round ends
+      5922.8 ms  PAD 128 bytes (transfer brought 1408)
+      5950.3 ms  PAD 64 bytes (transfer brought 1472)
+      5976.0 ms  PAD 64 bytes (transfer brought 1472)
+      6002.1 ms  PAD 64 bytes (transfer brought 1472)
+      6027.9 ms  PAD 64 bytes (transfer brought 1472)
+      6054.0 ms  PAD 64 bytes (transfer brought 1472)
+      6080.1 ms  PAD 64 bytes (transfer brought 1472)
+      6105.9 ms  PAD 64 bytes (transfer brought 1472)
+      6132.2 ms  PAD 64 bytes (transfer brought 1472)
+      6158.0 ms  PAD 64 bytes (transfer brought 1472)
+      6184.1 ms  PAD 64 bytes (transfer brought 1472)
+      6210.3 ms  PAD 64 bytes (transfer brought 1472)
+      6236.1 ms  PAD 64 bytes (transfer brought 1472)
+      6262.1 ms  PAD 64 bytes (transfer brought 1472)
+      6287.9 ms  PAD 64 bytes (transfer brought 1472)
+      6313.8 ms  PAD 64 bytes (transfer brought 1472)
+=== where the padding goes: holetest, PAL, 5 s, run 2
+holetest off: frames 124 (dropped 0, partial 0), audio bytes 1101304, iso_err 0, overruns 0, holes 0, silence put in 0.00 ms
+  first chunk's bus time = 0; chunks 587 over 6.25 s
+       -19.6 ms  first round ends
+      5865.4 ms  PAD 128 bytes (transfer brought 1408)
+      5891.8 ms  PAD 64 bytes (transfer brought 1472)
+      5917.7 ms  PAD 64 bytes (transfer brought 1472)
+      5943.3 ms  PAD 64 bytes (transfer brought 1472)
+      5968.7 ms  PAD 64 bytes (transfer brought 1472)
+      5994.6 ms  PAD 64 bytes (transfer brought 1472)
+      6019.7 ms  PAD 64 bytes (transfer brought 1472)
+      6045.2 ms  PAD 64 bytes (transfer brought 1472)
+      6070.8 ms  PAD 64 bytes (transfer brought 1472)
+      6096.4 ms  PAD 64 bytes (transfer brought 1472)
+      6122.1 ms  PAD 64 bytes (transfer brought 1472)
+      6147.6 ms  PAD 64 bytes (transfer brought 1472)
+      6173.0 ms  PAD 64 bytes (transfer brought 1472)
+      6198.4 ms  PAD 64 bytes (transfer brought 1472)
+      6224.0 ms  PAD 64 bytes (transfer brought 1472)
+      6249.8 ms  PAD 64 bytes (transfer brought 1472)
+=== where the padding goes: holetest, PAL, 5 s, run 3
+holetest off: frames 125 (dropped 0, partial 0), audio bytes 1102836, iso_err 0, overruns 0, holes 0, silence put in 0.00 ms
+  first chunk's bus time = 0; chunks 587 over 6.24 s
+       -18.0 ms  first round ends
+      5875.0 ms  PAD 128 bytes (transfer brought 1408)
+      5901.6 ms  PAD 64 bytes (transfer brought 1472)
+      5927.0 ms  PAD 64 bytes (transfer brought 1472)
+      5952.5 ms  PAD 64 bytes (transfer brought 1472)
+      5977.5 ms  PAD 64 bytes (transfer brought 1472)
+      6003.0 ms  PAD 64 bytes (transfer brought 1472)
+      6028.4 ms  PAD 64 bytes (transfer brought 1472)
+      6054.4 ms  PAD 64 bytes (transfer brought 1472)
+      6081.6 ms  PAD 64 bytes (transfer brought 1472)
+      6108.0 ms  PAD 64 bytes (transfer brought 1472)
+      6134.2 ms  PAD 64 bytes (transfer brought 1472)
+      6160.8 ms  PAD 64 bytes (transfer brought 1472)
+      6187.1 ms  PAD 64 bytes (transfer brought 1472)
+      6213.3 ms  PAD 64 bytes (transfer brought 1472)
+      6239.5 ms  PAD 64 bytes (transfer brought 1472)
+      6265.6 ms  PAD 64 bytes (transfer brought 1472)

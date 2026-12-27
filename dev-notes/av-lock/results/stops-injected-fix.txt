@@ -1,0 +1,23 @@
+=== the fix (16 in flight, first round not used, stops filled), lock off; pauses put in as listed
+holetest off: frames 1639 (dropped 0, partial 0), audio bytes 12608968, iso_err 0, overruns 0, holes 80, silence put in 1315.75 ms
+lock: mode 0 state 0 ratio +0.0 ppm error +0.000 ms in 0 out 0 slips 0 resyncs 0
+  chunks 6712 over 67.3 s; audio time - bus time: start +0.02 ms, end -0.09 ms (highest in the first and the last 2 s)
+  pause ms   at s | audio - bus time before / lowest within 1 s / after (ms) | step
+        50    9.8 |     +0.04     -75.82     +0.05                              |  +0.01
+       100   15.9 |     +0.06    -131.36     +0.05                              |  -0.00
+       120   22.0 |     +0.05    -142.48     -0.38                              |  -0.43
+       140   28.2 |     -0.37    -170.49     -0.37                              |  +0.00
+       160   34.4 |     -0.36    -187.65     -0.36                              |  +0.00
+       200   40.6 |     -0.36    -225.89     -0.36                              |  +0.00
+       300   46.8 |     -0.35    -318.34     -0.06                              |  +0.29
+       500   53.1 |     -0.06    -511.55     -0.11                              |  -0.05
+=== the fix (16 in flight, first round not used, stops filled), lock resample; pauses put in as listed
+holetest resample: frames 1951 (dropped 0, partial 0), audio bytes 15066840, iso_err 0, overruns 0, holes 47, silence put in 649.54 ms
+lock: mode 1 state 1 ratio -6000.0 ppm error -213.790 ms in 3797760 out 3790499 slips 0 resyncs 0
+  chunks 7910 over 79.5 s; audio time - bus time: start +0.00 ms, end -142.25 ms (highest in the first and the last 2 s)
+  pause ms   at s | audio - bus time before / lowest within 1 s / after (ms) | step
+        50   39.8 |     +0.01    -121.20     +0.26                              |  +0.25
+       100   45.9 |     +0.26    -127.63     +0.39                              |  +0.14
+       140   52.1 |     +0.39    -157.31     -0.38                              |  -0.77
+       200   58.2 |     -8.82    -251.94    -37.10                              | -28.27
+       300   64.5 |    -46.42    -394.51    -75.05                              | -28.63

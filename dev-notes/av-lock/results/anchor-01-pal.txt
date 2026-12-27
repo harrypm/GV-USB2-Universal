@@ -1,0 +1,37 @@
+run anchor-01-pal: standard pal, lock off, path dshow, 20 s, 2026-12-27 19:43
+capture exit code 0; audio.nut 1215156 bytes; reduce exit 0
+video: 500 frames, first pts 0.053119 s, span 20.000 s, period 40.0000 ms
+  frames missing (pts gaps): 0 in 0 places; steps off the period by > 5 us: 0; largest 0.0 us
+  luma of the measured box: median 16.5, max 235.1
+  flashes: 10, every 50 frames (0 intervals differ)
+  luma around a flash (frame before, flash, 2 after): 16, 235, 17, 17
+audio: 2001 packets of 480 samples, first pts 0.000000 s, 960000 samples decoded = 20.000 s (last packet starts at sample 960000)
+  timestamp gaps between packets: 0
+  audio start - video start: -53.12 ms
+  left: dc -2.19 peak 9253.8 threshold 2313.5 frames 960000
+  beeps: 10, interval 95997.889 samples mean (min 95997, max 95998); peak 9250
+  beep start by centroid minus by threshold: -0.047 ms mean, spread 0.018 ms
+audio - video at the flashes (10 events):
+  first -31.771 ms, last -32.086 ms, min -32.131, max -31.728
+  fitted drift -80.77 ms/hour = -22.44 ppm
+tone (997 Hz, right channel, 198 blocks of 0.1 s):
+  amplitude median 4455 (min 4454, max 4457) of 32768
+  audio clock against the source: -22.360 ppm over the capture (-80.50 ms/hour), end - start -0.440 ms
+  largest step between blocks: 2.3 us at 12.4 s (one sample = 20.8 us)
+  tone against everything else, per block: median 53.0 dB, worst 43.0 dB; 1 blocks more than 6 dB under the median
+  worst blocks: 43.0 dB at 0.1 s, 50.5 dB at 0.2 s, 51.5 dB at 1.1 s, 51.4 dB at 3.1 s, 51.5 dB at 19.1 s
+  blocks with the amplitude off by > 20 %: 0
+  time (s)   audio time error by the tone (ms)   audio - video at the nearest flash (ms)
+         2      -0.0443                          -31.770
+         5      -0.1109                          -31.816
+        10      -0.2225                          -31.950
+        20      -0.4403                          -32.131
+  cross-check: drift by flash/beep -22.44 ppm, by the tone -22.36 ppm
+audio span - video span: +0.00 ms
+driver log, lines about the lock, errors and drops:
+  2026-12-27 19:42:57.296 [37012] audio started (48 kHz, 16-bit, stereo, 1920-byte chunks; lock to the video clock: off)
+  2026-12-27 19:42:57.320 [37012] video started (PAL, Composite) in 15 ms: signal locked
+  2026-12-27 19:43:17.602 [37012] audio stopped: bytes=3869800 iso_err=0 overruns=0 odd=0
+  2026-12-27 19:43:17.614 [37012] video stopped: frames=505 dropped=0 partial=0 desyncs=0 overflows=0 iso_err=0 urb_err=0
+playout, last line:       encoder         : Lavc63.1.101 pcm_s16le
+capture ffmpeg, warnings: 

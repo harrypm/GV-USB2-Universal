@@ -1620,3 +1620,41 @@ link Vrecord QT6. as it's first party supported capture app"
 - Decision: the lock stays off by default and `av-lock` stays unmerged.
 - `AudioLock` is not set after the tests. The installed driver is still the 9bd0e87
   build.
+
+### Follow-up - "lets do both hardware is installed" (2026-12-27): the shallow-queue test, the start offset with the new driver
+
+- Rebuilt in `L:\gvusb2-build` from 9465064 (MSYS2 UCRT64 gcc 16.2, ctest 3/3), installed
+  (dll 8FD705B731CCE3E5...); backup of the 9bd0e87 build next to the install folder
+  (`GV-USB2-Universal.backup-2026-12-25-9bd0e87`).
+- Start offset with the bus-time anchoring, 8 starts: still two groups, -32 to -27 ms
+  (video started in 15 to 32 ms) and +0.3 to +1.2 ms (718 to 734 ms).
+- Queue test, the library alone, resample, PAL, 90 s each with 3 / 5 / 8 / 32 transfers
+  in flight: nothing lost, but no natural pause over 20 ms occurred.
+- Pauses put in (event thread held in an audio callback, once every 6 s): with 3 / 8 /
+  32 in flight, pauses longer than the transfers in flight lost 27 to 267 ms each, with
+  no packet flagged. Transfers queued after a stop, and the first round of every stream,
+  start 5.3 ms apart with a short first packet (libusb's WinUSB fallback). With 8 in
+  flight the first round lacks 38 ms: that is the start-offset spread.
+- Changes in libgvusb2 (Windows only): first round of audio transfers not used; 16
+  transfers in flight; `audgap.c` fills stops with silence and makes up short
+  transfers (stats `holes`, `hole_frames`; driver log and `gvusb2-capture` end line);
+  `tests/test-audgap.c` (model of the queue). Makefile and CMake list both.
+- Built (ctest 4/4), installed (dll 306F07A48EA5E1C8..., exe C680A1D6AF63810B...),
+  measured:
+  - 10 starts, lock off: audio - video at the first flash -0.81 to +1.30 ms, PAL and
+    NTSC, quick and slow; drift -22.49 to -22.76 ppm; no frame missing. 30 s with the
+    final build: -0.81 ms.
+  - Pauses of 50 to 500 ms put in, lock off: after each within -0.43 to +0.29 ms.
+  - With resample: still 28 ms out after pauses of 200 and 300 ms (the fill arrives
+    0.2 s after the gap; the lock reacts first). The lock stays off.
+  - `hole_frames` 4 to 6 ms per capture comes from the stop of the capture, not the
+    file.
+- Found: the stick delivers left and right swapped since about 20:20, the old driver
+  too. The levels follow the signals' analog paths (3.5 % gain difference), so it is
+  after the ADC, in the stick. A libusb device reset and an I2S off/on did not change
+  it. `avtest-run.ps1` now detects it and swaps back for the analysis. Unplugging the
+  stick has not been tried.
+- Not done: a long run with the changes; macOS/Linux (only the transfer count changes
+  there; the non-Windows path was not compiled here, MinGW cannot); CI.
+- Records: dev-notes/av-lock (section "2026-12-27"), `stops/`, `results/`. Docs:
+  AV-LOCK.md, WINDOWS-DRIVER.md 3 and 7, README roadmap.

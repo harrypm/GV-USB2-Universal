@@ -1,0 +1,20 @@
+=== channel order and levels (27 Dec, from 20:20 on)
+old-1.wav      3.95 s | ch0 (left): peak  4488 mean 2837.6 | ch1 (right): peak  9257 mean  121.5 | first second ch0 2837.4 ch1    3.8
+old-2.wav      3.41 s | ch0 (left): peak  4481 mean 2837.9 | ch1 (right): peak  9264 mean   89.6 | first second ch0 2837.9 ch1    3.7
+new-1.wav      3.32 s | ch0 (left): peak  4479 mean 2833.5 | ch1 (right): peak  9273 mean  143.8 | first second ch0 2837.6 ch1  236.3
+new-2.wav      3.57 s | ch0 (left): peak  4482 mean 2832.7 | ch1 (right): peak  9262 mean  134.0 | first second ch0 2837.6 ch1  236.4
+probe.wav      6.08 s | ch0 (left): peak  4494 mean 2834.6 | ch1 (right): peak  9259 mean  119.7 | first second ch0 2837.1 ch1  237.4
+ord-before-reset.wav 2.79 s | ch0 (left): peak  4491 mean 2833.0 | ch1 (right): peak  9266 mean   87.2 | first second ch0 2838.1 ch1    3.9
+ord-after-reset-1.wav 2.79 s | ch0 (left): peak  4486 mean 2832.4 | ch1 (right): peak  9254 mean   87.4 | first second ch0 2838.0 ch1    3.9
+ord-after-reset-2.wav 2.00 s | ch0 (left): peak  4484 mean 2830.2 | ch1 (right): peak  9257 mean  120.1 | first second ch0 2837.7 ch1  236.5
+--- dc per channel
+old-1.wav    ch0: dc  +1.78 peak  4488 | ch1: dc  -0.79 peak  9257
+old-2.wav    ch0: dc  +1.41 peak  4481 | ch1: dc  -0.81 peak  9264
+new-1.wav    ch0: dc  -0.44 peak  4479 | ch1: dc  -1.06 peak  9273
+new-2.wav    ch0: dc  -0.54 peak  4482 | ch1: dc  -0.99 peak  9262
+probe.wav    ch0: dc  -0.78 peak  4494 | ch1: dc  -1.06 peak  9259
+--- in-run order with 24 pauses of 100 to 1000 ms (flip-1, flip-2)
+  tone on channel 0 at the start, 0 at the end; changes: 0
+  pauses: 100 ms at 5.8 s, 140 ms at 11.9 s, 160 ms at 18.1 s, 200 ms at 24.3 s, 300 ms at 30.5 s, 500 ms at 36.9 s, 140 ms at 43.4 s, 160 ms at 49.6 s, 200 ms at 55.8 s, 300 ms at 62.0 s, 500 ms at 68.4 s, 1000 ms at 74.9 s
+  tone on channel 0 at the start, 0 at the end; changes: 0
+  pauses: 150 ms at 5.8 s, 150 ms at 12.0 s, 150 ms at 18.2 s, 150 ms at 24.4 s, 150 ms at 30.5 s, 150 ms at 36.7 s, 250 ms at 42.9 s, 250 ms at 49.2 s, 250 ms at 55.5 s, 250 ms at 61.8 s, 250 ms at 68.0 s, 250 ms at 74.3 s
