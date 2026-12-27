@@ -217,7 +217,9 @@ typedef struct {
 typedef void (*gvusb2_audio_cb)(const gvusb2_audio_chunk *a, void *user);
 
 typedef struct {
-    uint64_t bytes;        /* payload bytes received from the device */
+    uint64_t bytes;        /* payload bytes received from the device (from
+                              the second round of transfers on: the first
+                              is not used) */
     uint64_t iso_errors;   /* packets lost on the bus (each filled with
                               1 ms of silence) */
     uint64_t overruns;     /* sample frames dropped because the consumer
@@ -225,6 +227,17 @@ typedef struct {
     uint64_t odd_packets;  /* packets whose length was not a whole number
                               of sample frames (normal: the device sends a
                               byte stream, e.g. 190 / 194-byte packets) */
+    uint64_t holes;        /* Windows only (0 elsewhere, not measured there):
+                              times the stream was found to have stopped on
+                              the bus (the host had no transfer queued:
+                              the event thread was held up for longer than
+                              the transfers in flight cover) */
+    uint64_t hole_frames;  /* sample frames of silence put in for them (and
+                              for the transfers that came back short), so
+                              the sample count stays a clock. Read after
+                              gvusb2_audio_stop() it includes 4 to 6 ms from
+                              the stop itself (stopping the video holds up
+                              the audio's transfers), which is in no file. */
 } gvusb2_audio_stats;
 
 /*

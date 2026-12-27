@@ -21,6 +21,15 @@
  * chunk carries the time its last sample was on the bus (t_ns), whenever
  * the consumer gets to it.
  *
+ * Stops (Windows, measured 2026-12-27 through WinUSB): when the host has no
+ * transfer queued the stream stops on the bus and the audio of that time is
+ * gone, with no packet flagged (audgap.h). The first round of transfers is
+ * like that, so its data is not used: the audio starts with the second
+ * round. After that a stop is found from the callback times and put back as
+ * silence (stats: holes, hole_frames), a fraction of a second after the
+ * place it belongs; a transfer that comes back short is made up at once.
+ * Elsewhere this has not been measured: the data are used as they come.
+ *
  * Lock (gvusb2_audio_set_lock): the delivery thread passes the chunks
  * through avlock.c, which converts the audio to the video clock, and
  * cuts the result into chunks of the same size.
@@ -31,6 +40,12 @@
 
 #include "avlock.h"
 #include "internal.h"
+
+#ifdef _WIN32
+#define AUD_GAPFILL 1           /* see the top */
+#else
+#define AUD_GAPFILL 0
+#endif
 
 void gvusb2_audio_init_state(gvusb2_ctx *c)
 {
@@ -122,11 +137,60 @@ static void LIBUSB_CALL aud_cb(struct libusb_transfer *t)
         (t->status != LIBUSB_TRANSFER_CANCELLED &&
          t->status != LIBUSB_TRANSFER_NO_DEVICE)) {
         int whole_lost = t->status != LIBUSB_TRANSFER_COMPLETED;
+        int first_round = 0;
 
         pthread_mutex_lock(&c->alock);
-        for (i = 0; i < t->num_iso_packets; i++) {
+        if (AUD_GAPFILL && c->a_round < GVUSB2_AUD_TRANSFERS) {
+            /* not one after the other on the bus yet (see the top) */
+            c->a_round++;
+            first_round = 1;
+        } else if (AUD_GAPFILL) {
+            const int64_t f = gvusb2_audgap_transfer(
+                &c->agap, now, GVUSB2_AUD_PACKETS * 1000000LL,
+                GVUSB2_AUDIO_RATE);
+
+            if (f > 0) {
+                c->astats.holes++;
+                c->astats.hole_frames += (uint64_t)f;
+                gvusb2_audio_ring_put(c, NULL,
+                                      (size_t)f * GVUSB2_AUDIO_FRAME);
+            } else if (f < 0) {
+                const uint64_t back = (uint64_t)-f < c->astats.hole_frames
+                    ? (uint64_t)-f : c->astats.hole_frames;
+
+                c->astats.hole_frames -= back;
+                c->a_cut += (size_t)back * GVUSB2_AUDIO_FRAME;
+            }
+            /*
+             * A transfer that starts the stream again brings less than its
+             * 8 ms: 1472 bytes for 1536, the first packet is short
+             * (measured 2026-12-27; a third of a millisecond each, 5 ms
+             * after a long stop). In 580 000 transfers of a running stream
+             * none had under 1524. Make it up in front of the data.
+             */
+            if (!whole_lost) {
+                size_t got = 0;
+
+                for (i = 0; i < t->num_iso_packets; i++)
+                    got += t->iso_packet_desc[i].status ==
+                           LIBUSB_TRANSFER_COMPLETED
+                        ? t->iso_packet_desc[i].actual_length
+                        : GVUSB2_AUD_PKT_BYTES;
+                if (got + GVUSB2_AUD_SHORT <
+                    GVUSB2_AUD_PACKETS * GVUSB2_AUD_PKT_BYTES) {
+                    size_t pad = GVUSB2_AUD_PACKETS * GVUSB2_AUD_PKT_BYTES -
+                                 got;
+
+                    pad -= pad % GVUSB2_AUDIO_FRAME;
+                    c->astats.hole_frames += pad / GVUSB2_AUDIO_FRAME;
+                    gvusb2_audio_ring_put(c, NULL, pad);
+                }
+            }
+        }
+        for (i = 0; i < t->num_iso_packets && !first_round; i++) {
             const struct libusb_iso_packet_descriptor *d =
                 &t->iso_packet_desc[i];
+            const uint8_t *src = t->buffer + (size_t)i * GVUSB2_AUD_PKT_SIZE;
             size_t len;
 
             if (whole_lost || d->status != LIBUSB_TRANSFER_COMPLETED) {
@@ -138,6 +202,18 @@ static void LIBUSB_CALL aud_cb(struct libusb_transfer *t)
             if (!len)
                 continue;
             c->astats.bytes += len;
+            if (c->a_cut) {
+                /* whole frames, so the byte stream keeps its alignment */
+                size_t cut = len - len % GVUSB2_AUDIO_FRAME;
+
+                if (cut > c->a_cut)
+                    cut = c->a_cut;
+                c->a_cut -= cut;
+                src += cut;
+                len -= cut;
+                if (!len)
+                    continue;
+            }
             /*
              * A byte stream, not whole frames per packet: measured on
              * Windows 2026-12-08, 5032 packets of 192 bytes mostly, but
@@ -147,11 +223,10 @@ static void LIBUSB_CALL aud_cb(struct libusb_transfer *t)
              */
             if (len % GVUSB2_AUDIO_FRAME)
                 c->astats.odd_packets++;
-            gvusb2_audio_ring_put(c,
-                                  t->buffer + (size_t)i * GVUSB2_AUD_PKT_SIZE,
-                                  len);
+            gvusb2_audio_ring_put(c, src, len);
         }
-        c->a_t_ns = now;
+        if (!first_round)
+            c->a_t_ns = now;
         if (c->afill >= c->achunk)
             pthread_cond_signal(&c->acond);
         pthread_mutex_unlock(&c->alock);
@@ -619,6 +694,11 @@ int gvusb2_audio_start(gvusb2_ctx *c, size_t chunk_bytes,
     c->askip = c->apos = 0;
     c->adropped = 0;
     c->a_t_ns = 0;
+    c->a_round = 0;
+    c->a_cut = 0;
+    /* more callbacks than transfers in flight: when the event thread was
+     * held up and nothing was lost, that many run late in a row */
+    gvusb2_audgap_reset(&c->agap, GVUSB2_AUD_TRANSFERS + 8);
     memset(&c->astats, 0, sizeof(c->astats));
     c->achunk = chunk_bytes;
     c->acb = cb;

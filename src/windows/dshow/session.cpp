@@ -265,9 +265,10 @@ void Session::stopAudio()
     audio_ = false;
     gvusb2_audio_stats st;
     gvusb2_get_audio_stats(ctx_, &st);
-    log("audio stopped: bytes=%llu iso_err=%llu overruns=%llu odd=%llu",
+    log("audio stopped: bytes=%llu iso_err=%llu overruns=%llu odd=%llu holes=%llu (%.1f ms of silence put in)",
         (unsigned long long)st.bytes, (unsigned long long)st.iso_errors,
-        (unsigned long long)st.overruns, (unsigned long long)st.odd_packets);
+        (unsigned long long)st.overruns, (unsigned long long)st.odd_packets,
+        (unsigned long long)st.holes, (double)st.hole_frames * 1000.0 / GVUSB2_AUDIO_RATE);
     gvusb2_audio_lock_stats ls;
     gvusb2_get_audio_lock_stats(ctx_, &ls);
     if (ls.mode != GVUSB2_AUDIO_LOCK_OFF)

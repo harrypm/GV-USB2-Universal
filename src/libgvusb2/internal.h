@@ -6,6 +6,7 @@
 #include <libusb-1.0/libusb.h>
 
 #include "gvusb2.h"
+#include "audgap.h"
 
 /*
  * URB geometry. The kernel driver used 4 transfers x 256 packets
@@ -45,13 +46,23 @@
 
 /*
  * Audio geometry (native driver): endpoint bInterval 4 = one packet per
- * 1 ms carrying 192 bytes (48 kHz x 2 ch x 2 bytes); 8 transfers x 8
- * packets = 8 ms per transfer.
+ * 1 ms carrying 192 bytes (48 kHz x 2 ch x 2 bytes); 8 packets = 8 ms per
+ * transfer.
+ *
+ * 16 transfers in flight = 128 ms, as much as the video endpoint keeps.
+ * It was 8 (64 ms) until 2026-12-27: when the event thread is held up for
+ * longer than the transfers in flight cover, the stream stops on the bus
+ * and that audio is gone without an error (audgap.h). Measured on Windows:
+ * pauses of 20 to 40 ms about once a second on a busy PC, 77 ms at most.
  */
-#define GVUSB2_AUD_TRANSFERS   8
+#ifndef GVUSB2_AUD_TRANSFERS
+#define GVUSB2_AUD_TRANSFERS   16
+#endif
 #define GVUSB2_AUD_PACKETS     8
 #define GVUSB2_AUD_PKT_SIZE    256      /* wMaxPacketSize */
 #define GVUSB2_AUD_PKT_BYTES   192      /* payload of one 1 ms packet */
+#define GVUSB2_AUD_SHORT       32       /* a transfer this many bytes under
+                                           its 8 x 192 lost audio */
 #define GVUSB2_AUD_RING        (192u * 1000u)   /* ~1 s */
 
 struct gvusb2_ctx {
@@ -174,6 +185,12 @@ struct gvusb2_ctx {
     int64_t               a_t_ns;        /* 'alock': when the newest data
                                             put in the ring was on the bus;
                                             0 = none yet */
+    /* event thread only (reset under 'alock' before the transfers go) */
+    int                   a_round;       /* transfers of the first round
+                                            seen (their data is not used) */
+    gvusb2_audgap         agap;          /* where the stream stopped */
+    size_t                a_cut;         /* bytes still to drop: silence
+                                            put in that was not a stop */
 
     /* audio locked to the video clock (audio.c, avlock.c). 'lk_lock'
      * guards alk and every call into it (frames come from the event

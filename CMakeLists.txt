@@ -60,7 +60,7 @@ add_library(gvusb2 STATIC
   src/libgvusb2/core.c src/libgvusb2/reg.c src/libgvusb2/i2c.c
   src/libgvusb2/stk1150.c src/libgvusb2/tw9910.c src/libgvusb2/stream.c
   src/libgvusb2/assemble.c src/libgvusb2/deliver.c src/libgvusb2/audio.c
-  src/libgvusb2/avlock.c)
+  src/libgvusb2/avlock.c src/libgvusb2/audgap.c)
 target_include_directories(gvusb2 PUBLIC src/libgvusb2)
 target_include_directories(gvusb2 SYSTEM PUBLIC ${LIBUSB_INCLUDE_DIRS}/..)
 target_compile_definitions(gvusb2 PRIVATE _GNU_SOURCE)
@@ -98,6 +98,11 @@ target_compile_options(test-audio-lock PRIVATE -Wall -Wextra)
 target_link_libraries(test-audio-lock PRIVATE gvusb2)
 target_link_options(test-audio-lock PRIVATE ${GVUSB2_STATIC_LINK})
 add_test(NAME audio-lock COMMAND test-audio-lock)
+add_executable(test-audgap tests/test-audgap.c)
+target_compile_options(test-audgap PRIVATE -Wall -Wextra)
+target_link_libraries(test-audgap PRIVATE gvusb2)
+target_link_options(test-audgap PRIVATE ${GVUSB2_STATIC_LINK})
+add_test(NAME audgap COMMAND test-audgap)
 
 # ------------------------------------------------- Windows DirectShow DLL
 if(WIN32)

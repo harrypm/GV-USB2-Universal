@@ -724,7 +724,7 @@ int main(int argc, char **argv)
                 "slow): %llu frames, %llu audio chunks\n"
                 "  stats: frames=%llu dropped=%llu partial=%llu "
                 "iso_err=%llu urb_err=%llu; audio iso_err=%llu "
-                "overruns=%llu\n",
+                "overruns=%llu holes=%llu (%.1f ms of silence put in)\n",
                 (unsigned long long)g_mkv.frames,
                 (unsigned long long)g_mkv.dropped,
                 (double)g_mkv.samples / GVUSB2_AUDIO_RATE,
@@ -739,7 +739,9 @@ int main(int argc, char **argv)
                 (unsigned long long)st.iso_errors,
                 (unsigned long long)st.urb_errors,
                 (unsigned long long)as.iso_errors,
-                (unsigned long long)as.overruns);
+                (unsigned long long)as.overruns,
+                (unsigned long long)as.holes,
+                (double)as.hole_frames * 1000.0 / GVUSB2_AUDIO_RATE);
         print_audio_lock();
         gvusb2_close(ctx);
         /* the reader closing the stream is how a recorder ends it */
