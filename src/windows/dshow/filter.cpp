@@ -661,7 +661,7 @@ HRESULT CapturePin::active(std::string *err)
         return E_FAIL;
     }
     streaming_ = true;
-    delivered_ = gaps_ = refused_ = noBuffer_ = 0;
+    delivered_ = gaps_ = refused_ = noBuffer_ = early_ = 0;
     monitorStop_ = false;
     monitor_ = std::thread(&CapturePin::monitorLoop, this, s);
     return S_OK;
@@ -876,10 +876,11 @@ void CapturePin::inactive()
                 s->stopAudio();
         }
         streaming_ = false;
-        log("%s pin: delivered=%llu gaps=%llu refused=%llu no_buffer=%llu",
+        log("%s pin: delivered=%llu gaps=%llu refused=%llu no_buffer=%llu before_start=%llu",
             filter_->kind() == Kind::Video ? "video" : "audio",
             (unsigned long long)delivered_.load(), (unsigned long long)gaps_.load(),
-            (unsigned long long)refused_.load(), (unsigned long long)noBuffer_.load());
+            (unsigned long long)refused_.load(), (unsigned long long)noBuffer_.load(),
+            (unsigned long long)early_.load());
     }
     if (clock_) {
         clock_->Release();
@@ -915,6 +916,18 @@ REFERENCE_TIME CapturePin::streamNow()
     QueryPerformanceCounter(&c);
     return (REFERENCE_TIME)((c.QuadPart / f.QuadPart) * 10000000LL +
                             (c.QuadPart % f.QuadPart) * 10000000LL / f.QuadPart);
+}
+
+// How long ago (100 ns units) a libgvusb2 bus time stamp was: what it took
+// the data to reach this thread. 0 when the stamp is not known.
+static REFERENCE_TIME busAge(int64_t t_ns)
+{
+    if (!t_ns)
+        return 0;
+    const int64_t d = gvusb2_now_ns() - t_ns;
+    if (d < 0 || d > 2000000000LL)   // not a delivery delay
+        return 0;
+    return (REFERENCE_TIME)(d / 100);
 }
 
 void CapturePin::videoThunk(const gvusb2_frame *f, void *user)
@@ -959,32 +972,47 @@ void CapturePin::deliverVideo(const gvusb2_frame *f)
         memset(p + have, 0, (size_t)n - have);
     s->SetActualDataLength(n);
 
-    // stream time: first frame anchored to the clock, then exactly one
-    // frame period per frame the device completed (seq): constant
-    // frame rate, gaps only where frames were really lost
+    // stream time: the first frame anchored to the clock, then exactly one
+    // frame period per frame the device completed (seq): constant frame
+    // rate, gaps only where frames were really lost. The anchor is where
+    // the frame was on the bus (its end at t_ns, its start one period
+    // before), not the moment it reached this thread: that differs from
+    // start to start and between the video and the audio pin, and it used
+    // to move the two against each other by tens of ms.
     const LONGLONG num = mode_.std == GVUSB2_NTSC ? 30000 : 25;
     const LONGLONG den = mode_.std == GVUSB2_NTSC ? 1001 : 1;
     if (first_) {
-        REFERENCE_TIME now = streamNow();
-        anchor_ = now - (10000000LL * den) / num;
-        if (anchor_ < 1)
-            anchor_ = 1;   // 0 reads as "no time" to ffmpeg
+        const REFERENCE_TIME now = streamNow(), age = busAge(f->t_ns);
+        anchor_ = now - age - (10000000LL * den) / num;
         base_ = f->seq;
-        lastSeq_ = f->seq;
-        s->SetDiscontinuity(TRUE);
+        disc_ = true;
+        first_ = false;
+        log("video pin: first frame at stream time %.1f ms, on the bus %.1f ms before: its start is %.1f ms",
+            now / 1e4, age / 1e4, anchor_ / 1e4);
     } else if (f->seq != lastSeq_ + 1) {
         gaps_++;
     }
+    lastSeq_ = f->seq;
     const uint64_t k = f->seq - base_;
     REFERENCE_TIME t0 = anchor_ + (REFERENCE_TIME)((k * 10000000ULL * (uint64_t)den) / (uint64_t)num);
     REFERENCE_TIME t1 =
         anchor_ + (REFERENCE_TIME)(((k + 1) * 10000000ULL * (uint64_t)den) / (uint64_t)num);
+    if (t0 < 1) {
+        // from before the stream's time zero (and 0 reads as "no time" to
+        // ffmpeg): not part of the stream. Moving the anchor instead would
+        // shift every frame against the audio.
+        s->Release();
+        early_++;
+        return;
+    }
+    if (disc_) {
+        s->SetDiscontinuity(TRUE);
+        disc_ = false;
+    }
     s->SetTime(&t0, &t1);
     LONGLONG m0 = (LONGLONG)k, m1 = (LONGLONG)k + 1;
     s->SetMediaTime(&m0, &m1);
     s->SetSyncPoint(TRUE);
-    first_ = false;
-    lastSeq_ = f->seq;
     {
         // the first sample after a live PAL/NTSC switch says so (the
         // sample keeps a copy; the allocator clears it when it comes back)
@@ -1026,25 +1054,36 @@ void CapturePin::deliverAudio(const gvusb2_audio_chunk *a)
 
     const uint64_t frames = a->len / GVUSB2_AUDIO_FRAME;
     if (first_) {
-        REFERENCE_TIME now = streamNow();
-        anchor_ = now - (REFERENCE_TIME)(frames * 10000000ULL / GVUSB2_AUDIO_RATE);
-        if (anchor_ < 1)
-            anchor_ = 1;
+        // as for video: the chunk's last sample was on the bus at t_ns,
+        // its first one the chunk's length before that
+        const REFERENCE_TIME now = streamNow(), age = busAge(a->t_ns);
+        anchor_ = now - age - (REFERENCE_TIME)(frames * 10000000ULL / GVUSB2_AUDIO_RATE);
         base_ = a->pos;
-        s->SetDiscontinuity(TRUE);
+        disc_ = true;
+        first_ = false;
+        log("audio pin: first chunk at stream time %.1f ms, on the bus %.1f ms before: its start is %.1f ms",
+            now / 1e4, age / 1e4, anchor_ / 1e4);
     } else if (a->pos != lastSeq_) {
         gaps_++;   // silence filled in for lost packets keeps pos a clock
     }
+    lastSeq_ = a->pos + frames;   // the next chunk's expected pos
     const uint64_t k = a->pos - base_;
     REFERENCE_TIME t0 = anchor_ + (REFERENCE_TIME)(k * 10000000ULL / GVUSB2_AUDIO_RATE);
     REFERENCE_TIME t1 =
         anchor_ + (REFERENCE_TIME)((k + frames) * 10000000ULL / GVUSB2_AUDIO_RATE);
+    if (t0 < 1) {   // from before the stream's time zero, as for video
+        s->Release();
+        early_++;
+        return;
+    }
+    if (disc_) {
+        s->SetDiscontinuity(TRUE);
+        disc_ = false;
+    }
     s->SetTime(&t0, &t1);
     LONGLONG m0 = (LONGLONG)k, m1 = (LONGLONG)(k + frames);
     s->SetMediaTime(&m0, &m1);
     s->SetSyncPoint(TRUE);
-    first_ = false;
-    lastSeq_ = a->pos + frames;   // the next chunk's expected pos
 
     HRESULT hr = input_->Receive(s);
     s->Release();

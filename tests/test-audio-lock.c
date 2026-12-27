@@ -421,11 +421,16 @@ static void test_audio_only(void)
     sim_init(&m, c, 25.0);
     m.video = 0;
     m.adc_ppm = -22.0;
+    s.byte_rate = BYTE_RATE * (1.0 + m.adc_ppm * 1e-6);
     run_ms(&m, 30000);
     gvusb2_get_audio_lock_stats(c, &ls);
     CHECK(ls.state == 0 && ls.ratio_ppm == 0.0);
     CHECK(ls.in_frames - ls.out_frames == 24);      /* the look-ahead */
     CHECK(s.jumps == 0 && s.bad_samples == 0 && s.silent == 0);
+    /* a converted chunk says when its own last sample was on the bus: not
+     * the input chunk's time, which is later by what the converter and the
+     * re-chunking still hold (up to a chunk, 10 ms here) */
+    CHECK(s.worst_t_err < 12e-6);
     rm_ctx(c);
 }
 

@@ -320,6 +320,8 @@ void gvusb2_audio_deliver(gvusb2_ctx *c, const gvusb2_audio_chunk *a)
     for (;;) {
         const size_t room = c->alk_cap - c->alk_fill;
         int16_t *dst = c->alk_out + c->alk_fill * GVUSB2_AUDIO_CHANNELS;
+        gvusb2_avlock_stats ls;
+        double x = 0.0, step = 1.0;
         size_t got;
 
         pthread_mutex_lock(&c->lk_lock);
@@ -327,17 +329,31 @@ void gvusb2_audio_deliver(gvusb2_ctx *c, const gvusb2_audio_chunk *a)
             ? gvusb2_avlock_audio(c->alk, (const int16_t *)(const void *)a->data,
                                   frames, a->pos, a->t_ns, dst, room)
             : gvusb2_avlock_read(c->alk, dst, room);
+        /* where the next output sample sits in the input, and how much
+         * input there is: for the chunks' time stamps below */
+        gvusb2_avlock_position(c->alk, NULL, &x, &step);
+        gvusb2_avlock_get_stats(c->alk, &ls);
         pthread_mutex_unlock(&c->lk_lock);
         first = 0;
         c->alk_fill += got;
         /* the consumer asked for chunks of this size */
         while (c->alk_fill >= frames) {
             gvusb2_audio_chunk o;
+            /*
+             * The newest input frame was on the bus at a->t_ns. This chunk's
+             * last sample lies before the converted audio still held here
+             * and before the input the converter has not used yet: that
+             * many input frames earlier.
+             */
+            const double behind = (double)ls.in_frames - 1.0 -
+                (x - (double)(c->alk_fill - frames + 1) * step);
 
             o.data = (const uint8_t *)c->alk_out;
             o.len = a->len;
             o.pos = c->alk_opos;
-            o.t_ns = a->t_ns;
+            o.t_ns = a->t_ns
+                ? a->t_ns - (int64_t)(behind * (1e9 / GVUSB2_AUDIO_RATE))
+                : 0;
             if (c->acb)
                 c->acb(&o, c->acb_user);
             c->alk_opos += frames;

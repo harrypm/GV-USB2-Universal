@@ -210,8 +210,8 @@ typedef struct {
                               on the clock of gvusb2_now_ns() (transfer
                               completion time, taken back by the samples
                               that followed); 0 = not known. With the
-                              audio lock on: that of the input the chunk
-                              was completed from */
+                              audio lock on the same, taken through the
+                              conversion */
 } gvusb2_audio_chunk;
 
 typedef void (*gvusb2_audio_cb)(const gvusb2_audio_chunk *a, void *user);

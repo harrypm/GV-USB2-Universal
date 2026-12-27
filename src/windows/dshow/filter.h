@@ -138,10 +138,11 @@ public:
     IReferenceClock *clock_ = nullptr;
     REFERENCE_TIME tStart_ = 0;
     bool first_ = true;
+    bool disc_ = false;           // the next sample delivered starts the stream
     REFERENCE_TIME anchor_ = 0;   // stream time of the first sample
     uint64_t base_ = 0;           // seq / sample position of the first one
     uint64_t lastSeq_ = 0;
-    std::atomic<uint64_t> delivered_{0}, gaps_{0}, refused_{0}, noBuffer_{0};
+    std::atomic<uint64_t> delivered_{0}, gaps_{0}, refused_{0}, noBuffer_{0}, early_{0};
 };
 
 class CaptureFilter final : public IBaseFilter, public IAMFilterMiscFlags,

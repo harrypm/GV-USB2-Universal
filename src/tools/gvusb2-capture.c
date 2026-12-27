@@ -198,12 +198,16 @@ static void publish_status(gvusb2_ctx *ctx, int streaming,
     sc_publish(&s);
 }
 
-/* after gvusb2_audio_stop(): what the lock did, when it was on */
-static void print_audio_lock(gvusb2_ctx *ctx)
-{
-    gvusb2_audio_lock_stats lk;
+/* The lock's figures as they were while the capture still ran: stopping the
+ * video puts the lock back to measuring, so asking afterwards would always
+ * read "not locked". Taken just before gvusb2_stop_streaming(). */
+static gvusb2_audio_lock_stats g_lock_end;
 
-    gvusb2_get_audio_lock_stats(ctx, &lk);
+/* in the end summary: what the lock did, when it was on */
+static void print_audio_lock(void)
+{
+    const gvusb2_audio_lock_stats lk = g_lock_end;
+
     if (lk.mode == GVUSB2_AUDIO_LOCK_OFF)
         return;
     fprintf(stderr,
@@ -211,7 +215,7 @@ static void print_audio_lock(gvusb2_ctx *ctx)
             "%+.3f ms, in=%llu out=%llu frames, slips=%llu, resyncs=%llu\n",
             lk.mode == GVUSB2_AUDIO_LOCK_SLIP ? "slip" : "resample",
             lk.state == 2 ? "locked" : lk.state == 1 ? "acquiring"
-                                                     : "not locked",
+                                                     : "measuring / no video",
             lk.ratio_ppm, lk.error_ms,
             (unsigned long long)lk.in_frames,
             (unsigned long long)lk.out_frames,
@@ -694,6 +698,7 @@ int main(int argc, char **argv)
         }
     }
 
+    gvusb2_get_audio_lock_stats(ctx, &g_lock_end);
     gvusb2_stop_streaming(ctx);
     gvusb2_get_stats(ctx, &st);
     if (shared && !audio_only)
@@ -735,7 +740,7 @@ int main(int argc, char **argv)
                 (unsigned long long)st.urb_errors,
                 (unsigned long long)as.iso_errors,
                 (unsigned long long)as.overruns);
-        print_audio_lock(ctx);
+        print_audio_lock();
         gvusb2_close(ctx);
         /* the reader closing the stream is how a recorder ends it */
         return dead ? 1 : 0;
@@ -763,7 +768,7 @@ int main(int argc, char **argv)
                 (unsigned long long)as.overruns,
                 (unsigned long long)as.odd_packets,
                 (unsigned long long)g_wav_gaps);
-        print_audio_lock(ctx);
+        print_audio_lock();
     }
     if (audio_only) {
         gvusb2_close(ctx);
