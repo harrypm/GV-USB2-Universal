@@ -49,14 +49,21 @@
  * 1 ms carrying 192 bytes (48 kHz x 2 ch x 2 bytes); 8 packets = 8 ms per
  * transfer.
  *
- * 16 transfers in flight = 128 ms, as much as the video endpoint keeps.
- * It was 8 (64 ms) until 2026-12-27: when the event thread is held up for
- * longer than the transfers in flight cover, the stream stops on the bus
- * and that audio is gone without an error (audgap.h). Measured on Windows:
- * pauses of 20 to 40 ms about once a second on a busy PC, 77 ms at most.
+ * 8 transfers in flight = 64 ms. When the event thread is held up for
+ * longer than that, the stream stops on the bus and that audio is gone
+ * without an error; audio.c finds and fills those stops (audgap.h).
+ * Measured on Windows: pauses of 20 to 40 ms about once a second on a busy
+ * PC, 77 ms at most.
+ *
+ * Do not raise it without checking the channel order. With 16 the stick
+ * delivered left and right swapped from the second capture on, and stayed
+ * so until it was unplugged (Windows, 2026-12-27; the first swap that
+ * evening followed runs with 16 and 32). With 8: the right order through 8
+ * captures after an unplug, through 8 pauses of 30 to 500 ms, and through
+ * about 50 captures before.
  */
 #ifndef GVUSB2_AUD_TRANSFERS
-#define GVUSB2_AUD_TRANSFERS   16
+#define GVUSB2_AUD_TRANSFERS   8
 #endif
 #define GVUSB2_AUD_PACKETS     8
 #define GVUSB2_AUD_PKT_SIZE    256      /* wMaxPacketSize */
