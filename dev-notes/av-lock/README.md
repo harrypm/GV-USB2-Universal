@@ -177,8 +177,10 @@ file's audio that much early. With the bus-time anchoring of 9465064, 8 starts
 ### The changes (src/libgvusb2, Windows only)
 
 - The first round of audio transfers is not used: the audio starts with the second,
-  208 ms after the audio start.
-- 16 audio transfers in flight (128 ms, as the video) instead of 8.
+  104 ms after the audio start (208 ms with 16 in flight).
+- 16 audio transfers in flight (128 ms, as the video) instead of 8, at first. Taken
+  back the same evening: 16 make the stick swap left and right (see "After
+  unplugging").
 - `audgap.c`: a stop is found from the callback times (every callback of a window of
   24 at least 4 ms later than the row of transfers allows) and filled with silence; a
   transfer that comes back more than 32 bytes short is made up at once. Counted in
@@ -189,6 +191,8 @@ On macOS and Linux only the number of transfers changes: nothing has been measur
 there.
 
 ### Measured with the changes
+
+With 16 transfers in flight (for 8, see "After unplugging"):
 
 - **Start offset**, 10 starts through the DirectShow devices, lock off
   (`results/fix2-*.txt`): audio - video at the first flash **-0.81 to +1.30 ms**, PAL and
@@ -224,6 +228,29 @@ Toggling the ADC's two GPIO lines once gave the right order for a moment. Whethe
 unplugging the stick clears it is the next test. A driver cannot see this in the data;
 `avtest-run.ps1` now finds the beep on either side and says so in its report (the
 timing is not affected).
+
+### After unplugging (22:00 to 22:17)
+
+- **Unplugging the stick cleared the swap**: three audio-only captures in the right
+  order (`results/channel-swap.txt`, end).
+- **With 16 transfers in flight it came back after one capture**: the first DirectShow
+  capture was in the right order, the next seven swapped (`results/replug-*.txt`).
+  Each capture was one way throughout (tone level steady in every 0.1 s block), so it
+  happens between captures: at a stop, or in the first round of the next start, whose
+  audio is not used.
+- **Unplugged again, the same code built with 8 transfers in flight** (only the macro
+  differs): 8 DirectShow captures (`results/q8-*.txt`), then 8 pauses of 30 to 500 ms
+  put in (`results/stops-injected-fix-8.txt`), then a capture: the right order in all of
+  them. So the stops do not cause it; the deeper queue does. The swap that evening first
+  showed after runs with 16 and with 32 in flight. Why a deeper queue makes the stick
+  pair its samples the other way is not known.
+- With 8 in flight: start offset -0.80 to +1.34 ms over the 8 captures, the audio
+  beginning 24 to 38 ms after the picture on a quick start; pauses of 30 to 500 ms
+  within -0.07 to +0.03 ms afterwards (the stops are filled: 59 holes, 1434 ms of
+  silence in 67 s). `hole_frames` at the stop of a capture: 2.3 to 3.4 ms.
+- The default is 8 again (`internal.h`, with the reason). Final build, three captures
+  (`results/final8-*.txt`): the right order, -0.11 to +0.36 ms, no frame missing, drift
+  -22.39 to -22.53 ppm.
 
 ## Files in `results/`
 

@@ -18,3 +18,7 @@ probe.wav    ch0: dc  -0.78 peak  4494 | ch1: dc  -1.06 peak  9259
   pauses: 100 ms at 5.8 s, 140 ms at 11.9 s, 160 ms at 18.1 s, 200 ms at 24.3 s, 300 ms at 30.5 s, 500 ms at 36.9 s, 140 ms at 43.4 s, 160 ms at 49.6 s, 200 ms at 55.8 s, 300 ms at 62.0 s, 500 ms at 68.4 s, 1000 ms at 74.9 s
   tone on channel 0 at the start, 0 at the end; changes: 0
   pauses: 150 ms at 5.8 s, 150 ms at 12.0 s, 150 ms at 18.2 s, 150 ms at 24.4 s, 150 ms at 30.5 s, 150 ms at 36.7 s, 250 ms at 42.9 s, 250 ms at 49.2 s, 250 ms at 55.5 s, 250 ms at 61.8 s, 250 ms at 68.0 s, 250 ms at 74.3 s
+=== after the first unplug (16 in flight): channel order of three audio-only captures
+replug-1.wav   2.26 s | ch0 (left): peak  9258 mean  107.8 | ch1 (right): peak  4520 mean 2829.9 | first second ch0    6.4 ch1 2838.3
+replug-2.wav   2.27 s | ch0 (left): peak  9259 mean  106.2 | ch1 (right): peak  4490 mean 2830.7 | first second ch0    3.8 ch1 2837.2
+replug-3.wav   2.27 s | ch0 (left): peak  9253 mean  106.0 | ch1 (right): peak  4479 mean 2831.6 | first second ch0    3.2 ch1 2837.7

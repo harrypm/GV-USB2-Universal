@@ -1658,3 +1658,24 @@ link Vrecord QT6. as it's first party supported capture app"
   there; the non-Windows path was not compiled here, MinGW cannot); CI.
 - Records: dev-notes/av-lock (section "2026-12-27"), `stops/`, `results/`. Docs:
   AV-LOCK.md, WINDOWS-DRIVER.md 3 and 7, README roadmap.
+
+### Follow-up - "repluged, re-test, push the av-lock" (2026-12-27)
+
+- After the unplug: three audio-only captures in the right order (beep left, tone
+  right): the swap was a state of the stick, cleared by unplugging.
+- Re-test with the 16-transfer build (8 DirectShow captures): the first in the right
+  order, the next seven swapped. Start offset -0.72 to +1.27 ms in all eight.
+- Built the same code with 8 transfers in a second folder (`L:\gvusb2-build\build-q8`,
+  6 MB, `-DGVUSB2_AUD_TRANSFERS=8`), installed, asked for a second unplug: 8 captures,
+  8 pauses of 30 to 500 ms put in (library alone, levels per chunk), one more capture:
+  the right order throughout. Start offset -0.80 to +1.34 ms; after each pause within
+  0.07 ms (59 holes filled, 1434 ms of silence).
+- So 16 transfers in flight make the stick swap left and right (from the second
+  capture on, until unplugged); the stops do not. Default back to 8 in `internal.h`,
+  with the reason. Docs and notes changed to match.
+- Final build (`L:\gvusb2-build\build`, ctest 4/4), installed (dll EECC7F75BABC9696...,
+  exe CB2F0D4BC2102FCD...): three captures, right order, -0.11 to +0.36 ms, no frame
+  missing.
+- Push of `av-lock` to the local Forgejo (`local`) failed: the server answered ping and
+  SSH, but its Forgejo port did not (twice, 20 s apart). Committed locally, 4 commits
+  ahead of `local/av-lock` (9465064). Nothing to GitHub.

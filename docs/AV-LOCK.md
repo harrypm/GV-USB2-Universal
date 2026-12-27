@@ -273,24 +273,27 @@ bus-time anchoring alone left two groups (-32 to -27 ms when the audio pin ancho
 that stretch, 0 to +1 ms when it did not).
 
 **What changed (libgvusb2, Windows only):** the first round of audio transfers is not
-used; 16 transfers in flight (128 ms, as the video); a stop is found from the callback
-times and filled with silence, and a transfer that comes back short is made up
-(`src/libgvusb2/audgap.c`, `tests/test-audgap.c`; counted as `holes` / `hole_frames`).
-Measured with the lock off:
+used; a stop is found from the callback times and filled with silence, and a transfer
+that comes back short is made up (`src/libgvusb2/audgap.c`, `tests/test-audgap.c`;
+counted as `holes` / `hole_frames`). The queue stays at 8 transfers (64 ms): 16 were
+tried and made the stick swap left and right (below). Measured with the lock off:
 
 | | Before | After |
 |---|---|---|
-| Start offset, audio - video at the first flash | -32 to +1 ms (two groups) | -0.8 to +1.3 ms (10 starts, PAL and NTSC, quick and slow) |
-| Pauses of 50 to 500 ms put in | lost 0 to 267 ms each, kept as a step | within -0.43 to +0.29 ms after each |
-| Cost | | the first 208 ms of audio after a start are not delivered |
+| Start offset, audio - video at the first flash | -32 to +1 ms (two groups) | -0.8 to +1.3 ms (30 starts: 11 with 8 transfers, 19 with 16; PAL and NTSC, quick and slow) |
+| Pauses of 30 to 500 ms put in | lost up to 147 ms each (8 transfers), kept as a step | within 0.07 ms after each |
+| Cost | | the first 104 ms of audio after a start are not delivered |
 
 **With `RESAMPLE` it is not fixed:** the silence goes in about 0.2 s after the gap, and
 by then the lock has started pulling; after pauses of 200 and 300 ms it was 28 ms out
 each time.
 
-**Also seen:** from one point in the evening on, the stick delivered left and right
-swapped, with the old driver too, and a USB reset did not clear it. The levels show it
-happens after the stick's ADC. Not explained yet; see the dev notes.
+**Also seen: 16 transfers in flight make the stick swap left and right.** The levels
+show it happens after the stick's ADC; the old driver then gets the same, and a USB
+reset does not clear it, unplugging does. After an unplug, the build with 16 swapped
+them from the second capture on; the same code with 8 kept the order through 8
+captures, 8 pauses of 30 to 500 ms and 3 more captures. Why a deeper queue does this is
+not known. Details in the dev notes.
 
 ## Still to do
 
@@ -300,7 +303,8 @@ happens after the stick's ADC. Not explained yet; see the dev notes.
 2. Long captures with the changes, lock off and on, PAL and NTSC, an hour each, with
    the PC under ordinary load: does `holes` count what is lost, and does the file stay
    in sync?
-3. The left/right swap: does unplugging the stick clear it, and what starts it?
+3. Why more than 8 audio transfers in flight make the stick swap left and right (it
+   limits how long a pause the queue can bridge; the gap filling covers the rest).
 4. macOS and Linux: whether their first round and their stops behave the same (the
    changes are Windows only until measured). The time stamps' own jitter (`stamp-dump`,
    built and not run).

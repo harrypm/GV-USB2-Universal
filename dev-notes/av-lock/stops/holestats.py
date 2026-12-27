@@ -1,7 +1,7 @@
 import sys
 # holestats.py chunks.csv stderr.txt [rate]: the sample count against bus time around each injected pause
 rate = float(sys.argv[3]) if len(sys.argv) > 3 else 47998.91
-ch = [(int(a), int(b)) for a, b in (l.split(",") for l in open(sys.argv[1])) if int(a)]
+ch = [(int(p[0]), int(p[1])) for p in (l.split(",") for l in open(sys.argv[1])) if int(p[0])]
 stalls = [(int(p[1]), int(p[2])) for p in (l.split() for l in open(sys.argv[2])) if p and p[0] == "STALL"]
 t0, e0 = ch[0]
 d = [((t - t0) * 1e-6, (e - e0) / rate * 1000.0 - (t - t0) * 1e-6) for t, e in ch]     # ms: audio time - bus time
