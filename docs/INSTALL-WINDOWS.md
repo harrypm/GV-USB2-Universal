@@ -246,8 +246,11 @@ afterwards if needed. The numbers, the reason and the correction command are in
 [WINDOWS-DRIVER.md §7](WINDOWS-DRIVER.md#7-av-timing-offset-and-drift).
 
 **Experimental: lock the audio to the video.** The driver can convert the audio to the
-video clock while capturing, so the two do not drift apart. It is off by default: it
-has been tested in simulation only, not yet measured on a stick. To turn it on:
+video clock while capturing, so the two do not drift apart. It is off by default and
+not ready for real captures: measured on a stick it held sync to 0.3 ms, but in the
+hour-long tests audio was lost on the way in and the lock's correction of that can be
+heard and once left the file 0.6 s out ([AV-LOCK.md](AV-LOCK.md#on-a-stick-2026-12-26)).
+To try it:
 
 ```powershell
 reg add "HKCU\Software\GV-USB2-Universal" /v AudioLock /t REG_DWORD /d 1 /f

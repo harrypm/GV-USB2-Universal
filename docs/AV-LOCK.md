@@ -1,11 +1,15 @@
 # Audio locked to the video clock (avlock)
 
-**State: in libgvusb2, off by default, not yet measured on a stick.** The lock
-(`src/libgvusb2/avlock.c`) runs inside the library when it is switched on (see
+**State: in libgvusb2, off by default, experimental. Measured on a stick on 2026-12-26:
+it holds the two together to 0.3 ms while the stick's audio arrives whole, and it did
+not survive an hour.** In the long captures the stick's audio stream lost data on the
+way in (not the lock's doing, cause not established), and the lock's answer to that is
+audible and in one case left the file 620 ms out. See
+[On a stick](#on-a-stick-2026-12-26). The lock (`src/libgvusb2/avlock.c`) runs inside
+the library when it is switched on (see
 [Where it is and how to turn it on](#where-it-is-and-how-to-turn-it-on)). The numbers
-below come from a model of the clocks and of USB delivery (`tests/test-avlock.c`), not
-from a capture. Until a real capture with the lock on has been measured, it is
-experimental.
+under [Results](#results) come from a model of the clocks and of USB delivery
+(`tests/test-avlock.c`), not from a capture.
 
 ## The problem
 
@@ -173,7 +177,9 @@ the floor the two 16-bit roundings set. At ratio 1 the output is the input bit f
 ## What the simulation does not show
 
 - The delivery figures are assumed, not measured: how late libusb completions really
-  are on each system, and how often and how long a host holds them up.
+  are on each system, and how often and how long a host holds them up. (On the one
+  Windows PC measured since: held up for 20 to 40 ms about once a second, where the
+  model has a hiccup of up to 60 ms now and then.)
 - The stick's audio packets are not all 192 bytes (measured on Windows: also 190, 194,
   126, 128 and 226). The model has packets that come 16 samples short with the next one
   carrying them, which changes nothing; how the real sizes are spread is not known.
@@ -187,14 +193,80 @@ the floor the two 16-bit roundings set. At ratio 1 the output is the input bit f
 - The limits in the test are the simulated results plus a margin. They keep the
   behaviour from getting worse; they are not a specification.
 
+## On a stick (2026-12-26)
+
+One stick, a DeckLink Intensity Pro 4K analog out as the source (its audio and video
+share one clock), one Windows PC, one night. A white flash and a beep every 2 s and a
+continuous 997 Hz tone, captured through the DirectShow devices with ffmpeg as Vrecord
+does, and through `gvusb2-capture`. The rig, the tools and every run's report:
+[dev-notes/av-lock](../dev-notes/av-lock/README.md).
+
+**Without the lock** the audio runs 22.7 ppm slow against the picture (five runs, 45 s
+to 20 min, PAL and NTSC: -22.63 to -22.77 ppm), 82 ms in an hour, as steady as the
+method can see (3.9 us rms about a straight line over 20 min). No frame and no audio
+was lost in those runs. The driver from before the time stamps gives the same.
+
+**With the lock, while the audio arrives whole:**
+
+| | Simulated (deck) | Measured |
+|---|---|---|
+| Locked after | 23 s | 23 s, every run |
+| Flash against beep | worst error 0.10 ms | 0.18 to 0.30 ms peak to peak (resample, stretches of 70 s to 21 min), 0.32 ms (slip, 20 min) |
+| Ratio change in 1 s | 17 ppm at most | 24 ppm rms, 79 ppm at most (0.14 cent) |
+| While acquiring | | rate corrections up to about 630 ppm for 0.1 s, no step in the audio |
+| `SLIP` | 3800 slips in the hour | 1.18 slips per second (1412 in 20 min); each is plain on a steady tone |
+| Converter noise | 93 dB | not visible: the tone reads 51 dB against everything else with the lock off and on, the analog chain's floor here |
+
+The lock wanders more than in the model (the ratio moves four times as fast), and
+still by less than a hundredth of a frame.
+
+**What went wrong.** In all three long runs with `RESAMPLE` the stick's audio lost
+data on the way in: 1.99 s in 60 min (PAL, 50 losses of 13 to 156 ms), 0.56 s in 30 min
+(NTSC, one burst), about 0.25 s in 10 min (`gvusb2-capture`). The bytes are missing at
+the USB callback, before the lock, and no packet reports an error. The lock then does
+what it was built to do with an offset: it pulls the audio back at its limit of 0.6 %,
+12 ms every 2 s, which lowers the pitch by a tenth of a semitone for as long. When a
+burst passed 0.5 s (0.62 s in 15 s, six minutes into the PAL hour) it took it for a
+break in the signal and measured the offset anew: that file is 620 ms out from there to
+the end. The NTSC and `gvusb2-capture` files end in sync, with the repairs in them.
+
+**What is known about the loss, and what is not:**
+
+- The library's own transfer callbacks take 0.05 ms and wait for no mutex.
+- On that PC the USB completions of both endpoints stop for 20 to 40 ms about once a
+  second, in every mode, also with nothing played out; 69 ms was seen once. The audio
+  endpoint has 64 ms of transfers in flight, the video endpoint 128 ms, and the video
+  lost nothing. A gap longer than the audio's 64 ms would lose audio without an error.
+  That it is what happened has not been shown.
+- The loss did not return: afterwards the `gvusb2-capture` chain ran 400 s and six
+  times 10 min with `RESAMPLE`, half of them with 32 audio transfers in flight instead
+  of 8, and lost nothing either way. So neither the cause nor a cure is established.
+- The runs with the lock off (30 min) and with `SLIP` (20 min) lost nothing. Whether
+  that is the mode or the hour of the night is not known. With the lock off such a
+  loss would stay in the file as a step in the offset, and nothing would report it.
+- Point 5 under "What the results say" holds for losses that are counted (frame
+  numbers, packets flagged as lost). This one is not counted anywhere.
+
+**The offset at the start is not repeatable** (lock on or off, old driver or new):
+about 16 ms audio early when the video starts at once, about 18 ms late when the stick
+has to lock first (700 ms), single starts 7 ms either side. The DirectShow pins put
+their first sample at the moment it reached them. In the branch they now take the bus
+time stamps instead; that compiles and has not been measured.
+
 ## Still to do
 
-1. **Measure it on a stick.** A capture of the flash and beep pattern of
-   WINDOWS-DRIVER.md §7 for an hour or more, PAL and NTSC, lock on and off, to put
-   measured numbers next to the simulated ones. Until then the lock stays off by
-   default.
-2. Decide the default from that measurement.
-3. A signal break (see 6 above).
+1. **Find the lost audio.** Catch a loss with the transfer callbacks recorded
+   (dev-notes/av-lock/callback-timing), and try it with fewer transfers in flight to
+   see whether a completion gap is the cause. Then either more transfers in flight, or
+   the loss detected from the time stamps and filled with silence and counted, or both.
+   This matters with the lock off as well.
+2. **What the lock does with a hole it cannot explain**: stretching for seconds is
+   the wrong answer to missing data, and a second resync threshold is not a repair.
+3. Measure the start offset with the new anchoring, and the time stamps' own jitter
+   (`stamp-dump`, built and not run), to replace the model's assumed delivery figures.
+4. An hour, PAL and NTSC, lock on, with nothing lost, before it can be on by default.
+   A VCR as the source has not been tried at all.
+5. A signal break (see 6 above).
 
 ## Run it
 

@@ -1572,3 +1572,51 @@ link Vrecord QT6. as it's first party supported capture app"
   `-list_options` gives the four video formats and 48 kHz 16-bit stereo, so the new DLL
   loads and its filters are created. `gvusb2-capture --help` shows `--audio-lock`.
 - `AudioLock` is not set: the lock is off. Nothing captured: still no measurement.
+
+### Follow-up - "It's is plugged in. Feel free to use the ripper windows station and do autonomous testing, via CLI in the background." / "commit and push findings" (2026-12-26 to 27): the lock measured on a stick
+
+- Stick 04BB:0532 on the Windows workstation, driver = the `av-lock` build of 9bd0e87
+  installed the day before. Source: DeckLink Intensity Pro 4K analog out (ffmpeg
+  decklink output) into composite and line in. Pattern: flash + beep every 2 s, 997 Hz
+  tone. Capture: ffmpeg dshow with Vrecord's flags, and `gvusb2-capture --mkv`.
+  Rig, tools and every report: dev-notes/av-lock. The test programs were built as single
+  exes in the session's temp folder; nothing was added to the build folder.
+- Lock off: -22.63 to -22.77 ppm in five runs (PAL 20 min: -22.66 ppm, -81.6 ms/hour;
+  NTSC 10 min: -22.77 ppm), no frame and no audio lost. The 10 December driver gives the
+  same, so the time stamp changes moved nothing.
+- Lock on, short runs: "locked" at 23 s; flash against beep within 0.29 ms (resample,
+  150 s), 0.07 ms (slip, 75 s), 0.08 ms (`gvusb2-capture`, resample, 75 s).
+- Lock on, long runs (26 December, 01:13 to 03:52):
+  - PAL slip 20 min: +0.05 ppm, within 0.32 ms, 1412 slips, 2 frames missing. Each slip
+    is audible on a tone.
+  - PAL resample 60 min: **failed.** 50 losses of audio from 107 s on, 1.99 s in all;
+    one burst of 0.62 s was taken as a resync; the file ends 620.8 ms out.
+  - NTSC resample 30 min: 0.56 s lost at 369 to 374 s, repaired, ends in sync.
+  - `gvusb2-capture` PAL resample 10 min: 10 losses, about 0.25 s, repaired.
+  - The audio is missing at the USB callback (byte count), `iso_err=0 overruns=0`.
+- Looked for the cause, did not find it:
+  - Library with one record per transfer callback (callback-timing.patch): callbacks
+    0.05 ms median, no mutex wait. USB completions on this PC pause 20 to 40 ms about
+    once a second in every mode, also with no playout; 69 ms once.
+  - A/B of 8 against 32 audio transfers in flight, 3 x 10 min each, `gvusb2-capture`
+    resample: no audio lost in any of the six, so the "64 ms of audio transfers is too
+    few" idea is neither shown nor ruled out.
+  - A run with 3 and 5 transfers in flight and the `stamp-dump` run were cut off when the
+    session's server restarted: no results.
+- Start offset: two groups by how long the video took to start (15 to 32 ms: audio
+  -9.7 to -23.5 ms; 703 to 765 ms: +12.3 to +24.4 ms), lock on or off, old driver too.
+- Code in this commit, from what the runs showed. Built and tested offline (MSYS2 gcc
+  16.2: test-avlock, test-audio-lock, test-assembler pass; gvusb2-capture.c and the six
+  DirectShow files pass `-fsyntax-only`). **Not built into the installed driver and not
+  measured on the stick:**
+  - filter.cpp/.h: both pins anchor their first sample to its bus time; samples before
+    the stream's time zero are dropped and counted (`before_start`).
+  - audio.c, gvusb2.h: with the lock on, a chunk carries the bus time of its own last
+    sample (it had the input chunk's). New check in tests/test-audio-lock.c.
+  - gvusb2-capture.c: the lock's state is read before the video stops (the end line
+    always said "not locked").
+- Docs: AV-LOCK.md (state line, "On a stick", still to do), WINDOWS-DRIVER.md 3 and 7,
+  INSTALL-WINDOWS.md, README roadmap.
+- Decision: the lock stays off by default and `av-lock` stays unmerged.
+- `AudioLock` is not set after the tests. The installed driver is still the 9bd0e87
+  build.

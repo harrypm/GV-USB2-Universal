@@ -1,0 +1,56 @@
+run long-pal-slip-20m: standard pal, lock slip, path dshow, 1200 s, 2026-12-26 02:55
+capture exit code 0; audio.nut 77199901 bytes; reduce exit 0
+video: 29998 frames, first pts 0.053000 s, span 1200.000 s, period 40.0000 ms
+  frames missing (pts gaps): 2 in 2 places; steps off the period by > 5 us: 0; largest 0.0 us
+    gap of 1 frame(s) after 8.533 s
+    gap of 1 frame(s) after 16.653 s
+  luma of the measured box: median 16.5, max 235.2
+  flashes: 600, every 50 frames (2 intervals differ)
+  luma around a flash (frame before, flash, 2 after): 16, 235, 17, 17
+audio: 120001 packets of 480 samples, first pts 0.000000 s, 57600000 samples decoded = 1200.000 s (last packet starts at sample 57600000)
+  timestamp gaps between packets: 0
+  audio start - video start: -53.00 ms
+  left: dc -1.07 peak 9274.9 threshold 2318.7 frames 57600000
+  beeps: 600, interval 95999.988 samples mean (min 95994, max 96006); peak 9242
+  beep start by centroid minus by threshold: -0.046 ms mean, spread 0.037 ms
+audio - video at the flashes (600 events):
+  first -15.974 ms, last -16.055 ms, min -16.251, max -15.901
+  fitted drift +0.17 ms/hour = +0.05 ppm
+  after the first 60 s: mean -16.082 ms, min -16.251, max -15.930, peak to peak 0.321 ms
+tone (997 Hz, right channel, 11998 blocks of 0.1 s):
+  amplitude median 4453 (min 4440, max 4455) of 32768
+  audio clock against the source: +0.047 ppm over the capture (+0.17 ms/hour), end - start -0.168 ms
+  after the first 60 s: +0.056 ppm, peak to peak 0.3382 ms, rms about the line 54.8 us
+  largest step between blocks: 43.5 us at 3.8 s (one sample = 20.8 us)
+  tone against everything else, per block: median 50.9 dB, worst 25.9 dB; 3159 blocks more than 6 dB under the median
+  worst blocks: 25.9 dB at 10.2 s, 25.9 dB at 499.9 s, 25.9 dB at 787.9 s, 25.9 dB at 807.0 s, 25.9 dB at 1183.2 s
+  blocks with the amplitude off by > 20 %: 0
+  time (s)   audio time error by the tone (ms)   audio - video at the nearest flash (ms)
+         2      -0.0450                          -15.945
+         5      -0.1906                          -16.075
+        10      -0.3501                          -16.147
+        20      -0.1586                          -15.997
+        30      -0.1964                          -16.055
+        45      -0.2848                          -16.162
+        60      -0.1651                          -16.046
+       120      -0.1852                          -16.048
+       300      -0.2673                          -16.156
+       600      -0.2730                          -16.174
+       900      -0.1321                          -16.012
+      1200      -0.1676                          -16.051
+  cross-check: drift by flash/beep +0.05 ppm, by the tone +0.05 ppm
+audio span - video span: +0.00 ms
+driver log, lines about the lock, errors and drops:
+  2026-12-26 02:34:54.955 [29116] audio started (48 kHz, 16-bit, stereo, 1920-byte chunks; lock to the video clock: slip)
+  2026-12-26 02:34:54.978 [29116] video started (PAL, Composite) in 31 ms: signal locked
+  2026-12-26 02:34:55.157 [29116] audio lock: measuring / no video, ratio +0.0 ppm, error +0.000 ms, in=7200 out=7176 frames, slips=0, resyncs=0
+  2026-12-26 02:34:58.192 [29116] audio lock: acquiring, ratio -52.1 ppm, error -0.015 ms, in=152640 out=152616 frames, slips=0, resyncs=0
+  2026-12-26 02:35:18.144 [29116] audio lock: locked, ratio +20.4 ppm, error -0.019 ms, in=1110720 out=1110713 frames, slips=81, resyncs=0
+  2026-12-26 02:40:21.370 [29116] audio lock: locked, ratio +21.8 ppm, error -0.014 ms, in=15664800 out=15665121 frames, slips=427, resyncs=0
+  2026-12-26 02:45:24.399 [29116] audio lock: locked, ratio +17.8 ppm, error -0.031 ms, in=30210240 out=30210892 frames, slips=763, resyncs=0
+  2026-12-26 02:50:27.882 [29116] audio lock: locked, ratio +5.7 ppm, error -0.079 ms, in=44776800 out=44777782 frames, slips=1105, resyncs=0
+  2026-12-26 02:54:55.262 [29116] audio stopped: bytes=230424824 iso_err=0 overruns=0 odd=0
+  2026-12-26 02:54:55.262 [29116] audio lock (slip) at the stop: locked, ratio +27.2 ppm, error +0.009 ms, in=57605760 out=57607033 frames, slips=1412, resyncs=0
+  2026-12-26 02:54:55.278 [29116] video stopped: frames=30005 dropped=2 partial=0 desyncs=0 overflows=0 iso_err=0 urb_err=0
+playout, last line: frame=30030 fps= 25 q=-0.0 size=N/A time=00:20:01.36 bitrate=N/A speed=   1x elapsed=0:20:00.19    
+capture ffmpeg, warnings: 

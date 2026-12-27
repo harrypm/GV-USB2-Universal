@@ -1,0 +1,14 @@
+locktest off 121.7 s: frames 3019, audio bytes 23350724 (46.1 ms short of 47998.9 Hz x time), lock state 0 ratio +0.0 ppm error +0.000 ms in 0 out 0 resyncs 0; iso_err v 0 a 0, desyncs 0, partial 0, dropped 0
+after the first 3 s: 14843 audio and 14850 video callbacks over 118.8 s
+  audio cb to audio cb               n  14842  median   7.999  99 %  18.472  99.9 %  37.994  max   77.027 ms
+  video cb to video cb               n  14849  median   7.999  99 %  17.889  99.9 %  37.935  max   39.894 ms
+  audio cb: packets + ring           n  14843  median   0.003  99 %   0.009  99.9 %   0.047  max    0.313 ms
+  audio cb: whole (with resubmit)    n  14843  median   0.046  99 %   0.128  99.9 %   0.335  max    1.012 ms
+  video cb: packets + frames         n  14850  median   0.029  99 %   0.118  99.9 %   0.351  max    1.045 ms
+  video cb: whole (with resubmit)    n  14850  median   0.062  99 %   0.198  99.9 %   0.459  max    3.595 ms
+  no callback running (thread in libusb) n  29692  median   1.091  99 %   6.982  99.9 %  35.573  max   76.987 ms
+  gaps > 20 ms with no callback running: 143; times (s): 3.9(38) 5.0(23) 6.4(34) 7.5(36) 8.9(38) 10.0(21) 11.4(33) 12.9(33) 14.0(34) 15.4(31) 15.5(22) 16.6(33) 16.6(29) 18.0(34)
+  callbacks longer than 10 ms: 0; 
+  audio: zero-length packets 0, bad packets 0, transfers not completed 0
+  audio bytes per transfer: min 1408 median 1536 max 1548; under 1400: 0
+  audio missing against time: -0.2 ms at the end (lowest in the last second); steps > 3 ms in a second: 0: 

@@ -1,0 +1,34 @@
+2026-12-26 01:12:49 sequence start
+01:12:49 start long-pal-resample-60m
+02:14:18 done  long-pal-resample-60m (exit 0)
+02:14:21 start long-pal-off-20m
+02:34:42 done  long-pal-off-20m (exit 0)
+02:34:45 start long-pal-slip-20m
+02:55:06 done  long-pal-slip-20m (exit 0)
+02:55:09 start long-ntsc-resample-30m
+03:25:43 done  long-ntsc-resample-30m (exit 0)
+03:25:46 start long-ntsc-off-10m
+03:36:01 done  long-ntsc-off-10m (exit 0)
+03:36:04 start long-cap-pal-resample-10m
+03:46:20 done  long-cap-pal-resample-10m (exit 0)
+03:46:23 start start-pal-1
+03:46:55 done  start-pal-1 (exit 0)
+03:46:58 start start-pal-2
+03:47:28 done  start-pal-2 (exit 0)
+03:47:31 start start-pal-3
+03:48:02 done  start-pal-3 (exit 0)
+03:48:05 start start-pal-4
+03:48:36 done  start-pal-4 (exit 0)
+03:48:39 start start-pal-5
+03:49:10 done  start-pal-5 (exit 0)
+03:49:13 start start-pal-6
+03:49:44 done  start-pal-6 (exit 0)
+03:49:47 start start-ntsc-1
+03:50:19 done  start-ntsc-1 (exit 0)
+03:50:22 start start-pal-7
+03:50:54 done  start-pal-7 (exit 0)
+03:50:57 start start-ntsc-2
+03:51:29 done  start-ntsc-2 (exit 0)
+03:51:32 start start-pal-8
+03:52:04 done  start-pal-8 (exit 0)
+2026-12-26 03:52:07 sequence end

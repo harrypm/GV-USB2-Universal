@@ -1,0 +1,50 @@
+run long-cap-pal-resample-10m: standard pal, lock resample, path capture, 600 s, 2026-12-26 03:46
+capture exit code 0; audio.nut 67840033 bytes; reduce exit 0
+video: 14986 frames, first pts 0.000000 s, span 599.480 s, period 40.0000 ms
+  frames missing (pts gaps): 1 in 1 places; steps off the period by > 5 us: 0; largest 0.0 us
+    gap of 1 frame(s) after 158.400 s
+  luma of the measured box: median 16.5, max 235.1
+  flashes: 300, every 50 frames (1 intervals differ)
+  luma around a flash (frame before, flash, 2 after): 16, 235, 16, 16
+audio: 284937 packets of 101 samples, first pts 0.000000 s, 28778501 samples decoded = 599.552 s (last packet starts at sample 28778501)
+  timestamp gaps between packets: 0
+  audio start - video start: +0.00 ms
+  left: dc -1.05 peak 9272.0 threshold 2318.0 frames 28778501
+  beeps: 300, interval 95999.973 samples mean (min 94320, max 96574); peak 9243
+  beep start by centroid minus by threshold: -0.038 ms mean, spread 0.157 ms
+audio - video at the flashes (300 events):
+  first -19.658 ms, last -19.785 ms, min -77.934, max -14.725
+  fitted drift +18.09 ms/hour = +5.03 ppm
+  after the first 60 s: mean -21.904 ms, min -77.934, max -14.725, peak to peak 63.209 ms
+tone (997 Hz, right channel, 5993 blocks of 0.1 s):
+  amplitude median 4453 (min 951, max 4455) of 32768
+  audio clock against the source: -226.384 ppm over the capture (-814.98 ms/hour), end - start -102.485 ms
+  after the first 60 s: -221.044 ppm, peak to peak 132.2982 ms, rms about the line 26747.5 us
+  largest step between blocks: 500.6 us at 186.2 s (one sample = 20.8 us)
+  tone against everything else, per block: median 52.4 dB, worst -12.9 dB; 825 blocks more than 6 dB under the median
+  worst blocks: -12.9 dB at 155.2 s, -4.2 dB at 159.9 s, -9.7 dB at 187.8 s, -4.2 dB at 199.9 s, -5.1 dB at 495.8 s
+  blocks with the amplitude off by > 20 %: 357
+  time (s)   audio time error by the tone (ms)   audio - video at the nearest flash (ms)
+         2      -0.0454                          -19.658
+         5      -0.1172                          -19.700
+        10      -0.1610                          -19.695
+        20      +0.1886                          -19.668
+        30      -0.0400                          -19.648
+        45      +7.0163                          -25.836
+        60     +15.0893                          -17.616
+       120     +12.8930                          -19.736
+       300     -91.4171                          -19.746
+       599    -102.4847                          -19.776
+  cross-check: drift by flash/beep +5.03 ppm, by the tone -226.38 ppm
+audio span - video span: +72.10 ms
+gvusb2-capture, last lines:
+    frames=8985 dropped=1 desyncs=0 overflows=0 iso_err=0 urb_err=0 signal=ok
+    frames=10485 dropped=1 desyncs=0 overflows=0 iso_err=0 urb_err=0 signal=ok
+    frames=11988 dropped=1 desyncs=0 overflows=0 iso_err=0 urb_err=0 signal=ok
+    frames=13484 dropped=1 desyncs=0 overflows=0 iso_err=0 urb_err=0 signal=ok
+  gvusb2-capture: done — 14986 frames, 1 missing (seq gaps), 599.552 s of audio
+    queue: up to 0.8 MB of 64 MB; not queued (reader too slow): 0 frames, 0 audio chunks
+    stats: frames=14987 dropped=1 partial=0 iso_err=0 urb_err=0; audio iso_err=0 overruns=0
+    audio lock (resample): not locked at the end, ratio +36.9 ppm, error +0.082 ms, in=28809600 out=28822450 frames, slips=0, resyncs=0
+playout, last line: frame=15029 fps= 25 q=-0.0 size=N/A time=00:10:01.24 bitrate=N/A speed=   1x elapsed=0:10:00.09    
+capture ffmpeg, warnings: 

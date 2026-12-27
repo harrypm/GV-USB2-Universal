@@ -1,0 +1,80 @@
+diff --git a/src/libgvusb2/audio.c b/src/libgvusb2/audio.c
+index cfd63a9..05f205b 100644
+--- a/src/libgvusb2/audio.c
++++ b/src/libgvusb2/audio.c
+@@ -117,6 +117,12 @@ static void LIBUSB_CALL aud_cb(struct libusb_transfer *t)
+     /* the transfer completed with its last packet (see stream.c) */
+     const int64_t now = gvusb2_now_ns();
+     int i, retry, resubmitted = 0;
++    int64_t dbg_t1 = now; int dbg_bytes = 0, dbg_zero = 0, dbg_bad = 0;
++    for (i = 0; i < t->num_iso_packets; i++) {
++        if (t->iso_packet_desc[i].status != LIBUSB_TRANSFER_COMPLETED) dbg_bad++;
++        else if (!t->iso_packet_desc[i].actual_length) dbg_zero++;
++        dbg_bytes += (int)t->iso_packet_desc[i].actual_length;
++    }
+ 
+     if (t->status == LIBUSB_TRANSFER_COMPLETED ||
+         (t->status != LIBUSB_TRANSFER_CANCELLED &&
+@@ -159,6 +165,7 @@ static void LIBUSB_CALL aud_cb(struct libusb_transfer *t)
+ 
+     retry = t->status != LIBUSB_TRANSFER_CANCELLED &&
+             t->status != LIBUSB_TRANSFER_NO_DEVICE;
++    dbg_t1 = gvusb2_now_ns();
+ 
+     pthread_mutex_lock(&c->lock);
+     if (t->status == LIBUSB_TRANSFER_NO_DEVICE)
+@@ -179,6 +186,7 @@ static void LIBUSB_CALL aud_cb(struct libusb_transfer *t)
+         pthread_cond_broadcast(&c->drain);
+     }
+     pthread_mutex_unlock(&c->lock);
++    dbg_add(1, now, dbg_t1, gvusb2_now_ns(), dbg_bytes, dbg_zero, dbg_bad, (int)t->status);
+ }
+ 
+ static void free_transfers(gvusb2_ctx *c)
+diff --git a/src/libgvusb2/internal.h b/src/libgvusb2/internal.h
+index fb4d654..728a5b4 100644
+--- a/src/libgvusb2/internal.h
++++ b/src/libgvusb2/internal.h
+@@ -48,7 +48,9 @@
+  * 1 ms carrying 192 bytes (48 kHz x 2 ch x 2 bytes); 8 transfers x 8
+  * packets = 8 ms per transfer.
+  */
++#ifndef GVUSB2_AUD_TRANSFERS
+ #define GVUSB2_AUD_TRANSFERS   8
++#endif
+ #define GVUSB2_AUD_PACKETS     8
+ #define GVUSB2_AUD_PKT_SIZE    256      /* wMaxPacketSize */
+ #define GVUSB2_AUD_PKT_BYTES   192      /* payload of one 1 ms packet */
+@@ -292,4 +294,12 @@ void gvusb2_set_err(gvusb2_ctx *c, const char *fmt, ...);
+ /* map a negative libusb error code onto the GVUSB2_ERR_* space */
+ int gvusb2_map_usb_err(int libusb_err);
+ 
++/* DBG: one record per transfer callback, written out by the test program */
++typedef struct { int64_t t0, t1, t2; int kind, bytes, zero, bad, status; } dbg_rec;
++extern dbg_rec *dbg_recs; extern volatile long dbg_n; extern long dbg_cap;
++static inline void dbg_add(int kind, int64_t t0, int64_t t1, int64_t t2, int bytes, int zero, int bad, int status)
++{
++    long i = __sync_fetch_and_add(&dbg_n, 1);
++    if (i < dbg_cap) { dbg_rec *r = &dbg_recs[i]; r->t0 = t0; r->t1 = t1; r->t2 = t2; r->kind = kind; r->bytes = bytes; r->zero = zero; r->bad = bad; r->status = status; }
++}
+ #endif /* GVUSB2_INTERNAL_H */
+diff --git a/src/libgvusb2/stream.c b/src/libgvusb2/stream.c
+index 25b8cc8..3b13e5b 100644
+--- a/src/libgvusb2/stream.c
++++ b/src/libgvusb2/stream.c
+@@ -141,6 +141,7 @@ static void LIBUSB_CALL iso_cb(struct libusb_transfer *t)
+      */
+     retry = t->status != LIBUSB_TRANSFER_CANCELLED &&
+             t->status != LIBUSB_TRANSFER_NO_DEVICE;
++    const int64_t dbg_t1 = gvusb2_now_ns();
+ 
+     pthread_mutex_lock(&c->lock);
+     if (t->status == LIBUSB_TRANSFER_NO_DEVICE)
+@@ -167,6 +168,7 @@ static void LIBUSB_CALL iso_cb(struct libusb_transfer *t)
+     pthread_mutex_unlock(&c->lock);
+ 
+     gvusb2_stats_flush(c);
++    dbg_add(0, now, dbg_t1, gvusb2_now_ns(), 0, 0, 0, (int)t->status);
+ }
+ 
+ /* cancel every video transfer and wait for them to retire; returns 0, or

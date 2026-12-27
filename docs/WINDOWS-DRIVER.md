@@ -76,9 +76,9 @@ master as of 2026-12-08; worth sending upstream.
   period the device completed, including frames the consumer did not take.
 - Time stamps (`gvusb2_frame.t_ns`, `gvusb2_audio_chunk.t_ns`, 2026-12-25): when the
   frame's or the chunk's end was on the bus, from the transfer's completion time and the
-  place in the transfer; independent of when the callback runs. The DirectShow sample
-  times do not use them (they stay seq x frame period and sample count); the audio lock
-  does.
+  place in the transfer; independent of when the callback runs. The audio lock runs on
+  them, and the DirectShow pins place their first sample with them (2026-12-27, see 7);
+  after that the sample times stay seq x frame period and sample count.
 - Audio (`audio.c`): interface 2, altsetting with 0x84, ADC init, 8 × 8 iso transfers,
   ~1 s ring, delivery thread. **The audio is a byte stream**: packets are mostly 192 B
   but also 190 / 194 / 126 / 128 / 226 (measured); samples straddle packets, so packets
@@ -240,18 +240,30 @@ field order comes from the application (vrecord's `setparams`).
 All times are DirectShow stream times (100 ns units) on the graph's reference clock,
 relative to the graph start `tStart` that ffmpeg adds back.
 
-- **Video**: at the first delivered frame, `anchor = now − one frame period`; every frame
+- **Video**: at the first frame, `anchor = now − age − one frame period`, where `age` is
+  how long ago the frame's end was on the bus (from its `t_ns`); every frame
   then gets `t0 = anchor + (seq − seq0) × period`, `t1 = t0 + period`, with the period kept
   exact as a rational (PAL 1/25 s, NTSC 1001/30000 s; integer maths, no accumulated
   rounding). `seq` is libgvusb2's frame counter: it counts every frame period the device
   completed, so a frame the consumer did not take leaves a gap of exactly one period and
   nothing else moves. Result: constant frame rate in the file (MediaInfo "Constant").
-- **Audio**: at the first 10 ms chunk, `anchor = now − 10 ms`; every chunk then gets
+- **Audio**: at the first 10 ms chunk, `anchor = now − age − 10 ms`, `age` from the
+  chunk's `t_ns`; every chunk then gets
   `t0 = anchor + (pos − pos0) / 48000`. `pos` is the sample position since audio start;
   a lost USB packet is replaced by 1 ms of silence, so `pos` stays a clock.
-- Both anchors come from the same graph clock at stream start, so audio and video start
-  aligned to within the USB/delivery latency (a few ms). After that, **video time follows
-  the source's frame clock and audio time follows the stick's audio sample clock**.
+- Both anchors come from the same graph clock and from where the data was on the bus.
+  A sample that would start before the stream's time zero is not delivered (counted as
+  `before_start` in the log) instead of moving the anchor. After the start, **video time
+  follows the source's frame clock and audio time follows the stick's audio sample
+  clock**.
+- **Until 2026-12-27 the anchors were `now − one frame period` and `now − 10 ms` at the
+  moment the sample reached the pin.** That moved the two against each other from one
+  capture start to the next: measured 2026-12-26 over 20 starts, audio about 16 ms early
+  when the video started at once, about 18 ms late when the stick had to lock first
+  (700 ms), single starts 7 ms either side
+  ([dev-notes/av-lock](../dev-notes/av-lock/README.md)). **The new anchoring has been
+  compiled, not built into a driver and not measured.** Every figure below is from
+  before it.
 
 ### Why there is drift
 
@@ -293,6 +305,14 @@ box luma > 128, beep = `silencedetect` end.
 - One stick, one reference, one room temperature, 20 s: the ppm value is per unit and
   will move with temperature. With a VCR the video rate itself follows the tape, so the
   drift is (ADC error − source frame-rate error), not a fixed number.
+- **Measured again 2026-12-26, same stick and reference, up to 20 min:** 22.7 ppm slow
+  (five runs, PAL and NTSC, −22.63 to −22.77 ppm; −81.6 ms per hour), by the beep
+  against the flash and by the phase of a continuous tone, which agree. With a pattern
+  that is frame-aligned at 29.97 fps, NTSC gives a figure too. The fixed offset read
+  about 15 ms the other way (audio before the picture) on a quick start with that
+  pattern, with the driver of 8 December as well: the two test patterns differ, and
+  which is right is open. In those runs a lost USB packet was not the only way to lose
+  audio: see [AV-LOCK.md](AV-LOCK.md#on-a-stick-2026-12-26).
 
 ### What to do about it
 
@@ -302,7 +322,8 @@ box luma > 128, beep = `silencedetect` end.
   `-af "asetrate=47998.94,aresample=48000"` (stretches the audio to the video clock).
   `aresample=async` does **not** help here: the audio timestamps are sample counts, so
   they show no drift to correct.
-- **Fix at capture (in the library, off by default, not yet measured on a stick)**:
+- **Fix at capture (in the library, off by default, experimental: on a stick it held
+  0.3 ms, but the hour-long captures failed, see AV-LOCK.md)**:
   libgvusb2 can lock the audio to the video clock, so the file's audio ends up locked to
   the video as a DeckLink's is. Setting `AudioLock` (DWORD, 1 = resample, 2 = slip) under
   `HKCU\Software\GV-USB2-Universal`, read when the audio starts; the log shows the lock's

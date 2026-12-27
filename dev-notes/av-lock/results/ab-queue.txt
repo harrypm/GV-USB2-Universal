@@ -1,0 +1,48 @@
+04:36:07 r1-q8: audio lock (resample): locked at the end, ratio +48.5 ppm, error +0.139 ms, in=28824960 out=28825582 frames, slips=0, resyncs=0
+  audio cb to audio cb               n  74705  median   8.000  99 %   9.832  99.9 %  36.935  max   77.024 ms
+  video cb to video cb               n  74711  median   8.000  99 %   9.771  99.9 %  36.665  max   43.133 ms
+  no callback running (thread in libusb) n 149417  median   3.122  99 %   4.912  99.9 %  32.526  max   76.990 ms
+  gaps > 20 ms with no callback running: 455; times (s): 3.8(20) 6.8(31) 9.8(32) 12.3(31) 13.4(32) 16.4(35) 16.4(22) 17.5(36) 19.9(26) 21.0(28) 21.0(27) 24.9(33) 24.9(25) 28.0(26)
+  audio: zero-length packets 0, bad packets 0, transfers not completed 0
+  audio bytes per transfer: min 1472 median 1536 max 1548; under 1400: 0
+  audio missing against time: -0.5 ms at the end (lowest in the last second); steps > 3 ms in a second: 0: 
+04:46:12 r1-q32: audio lock (resample): locked at the end, ratio +12.3 ppm, error -0.092 ms, in=28826880 out=28827512 frames, slips=0, resyncs=0
+  audio cb to audio cb               n  74749  median   8.000  99 %   8.253  99.9 %  38.906  max  253.027 ms
+  video cb to video cb               n  74731  median   8.000  99 %   8.143  99.9 %  38.829  max  104.931 ms
+  no callback running (thread in libusb) n 149481  median   0.888  99 %   7.104  99.9 %  35.345  max  252.989 ms
+  gaps > 20 ms with no callback running: 468; times (s): 7.0(39) 11.0(33) 12.6(37) 12.6(24) 14.1(35) 16.6(34) 16.6(21) 20.1(38) 20.1(22) 21.6(32) 21.6(20) 24.6(37) 26.2(35) 26.2(23)
+  audio: zero-length packets 1, bad packets 0, transfers not completed 0
+  audio bytes per transfer: min 1344 median 1536 max 1548; under 1400: 1
+  audio missing against time: 251.0 ms at the end (lowest in the last second); steps > 3 ms in a second: 1: 601s:+251
+04:56:17 r2-q8: audio lock (resample): locked at the end, ratio -11.1 ppm, error -0.199 ms, in=28819680 out=28820314 frames, slips=0, resyncs=0
+  audio cb to audio cb               n  74691  median   8.000  99 %  12.547  99.9 %  35.162  max   77.045 ms
+  video cb to video cb               n  74698  median   8.000  99 %  12.348  99.9 %  34.579  max   41.061 ms
+  no callback running (thread in libusb) n 149390  median   0.932  99 %   7.130  99.9 %  30.147  max   76.986 ms
+  gaps > 20 ms with no callback running: 367; times (s): 7.2(34) 8.8(37) 10.8(32) 12.8(34) 14.3(31) 19.3(37) 20.8(24) 20.9(23) 21.9(26) 23.5(34) 23.5(23) 24.6(38) 27.0(22) 28.4(35)
+  audio: zero-length packets 0, bad packets 0, transfers not completed 0
+  audio bytes per transfer: min 1408 median 1536 max 1540; under 1400: 0
+  audio missing against time: -0.8 ms at the end (lowest in the last second); steps > 3 ms in a second: 0: 
+05:06:22 r2-q32: audio lock (resample): locked at the end, ratio +10.1 ppm, error -0.058 ms, in=28806720 out=28807336 frames, slips=0, resyncs=0
+  audio cb to audio cb               n  74697  median   8.000  99 %   8.165  99.9 %  38.077  max  288.740 ms
+  video cb to video cb               n  74679  median   8.000  99 %   8.140  99.9 %  38.139  max  101.758 ms
+  no callback running (thread in libusb) n 149377  median   3.899  99 %   4.136  99.9 %  33.797  max  288.740 ms
+  gaps > 20 ms with no callback running: 453; times (s): 3.9(43) 4.0(24) 5.8(51) 5.8(35) 7.0(53) 7.0(26) 10.4(69) 11.9(54) 11.9(24) 13.9(48) 13.9(29) 15.1(47) 15.1(40) 16.4(43)
+  audio: zero-length packets 0, bad packets 16, transfers not completed 2
+  audio bytes per transfer: min 1468 median 1536 max 2048; under 1400: 0
+  audio missing against time: -15.7 ms at the end (lowest in the last second); steps > 3 ms in a second: 0: 
+05:16:27 r3-q8: audio lock (resample): locked at the end, ratio +31.6 ppm, error +0.066 ms, in=28815360 out=28815990 frames, slips=0, resyncs=0
+  audio cb to audio cb               n  74680  median   8.000  99 %   8.509  99.9 %  36.465  max   77.049 ms
+  video cb to video cb               n  74686  median   8.000  99 %   8.357  99.9 %  36.408  max   40.982 ms
+  no callback running (thread in libusb) n 149367  median   3.092  99 %   4.925  99.9 %  32.085  max   77.013 ms
+  gaps > 20 ms with no callback running: 305; times (s): 4.2(32) 7.2(37) 9.2(20) 9.2(22) 11.2(29) 12.3(36) 13.8(35) 13.8(25) 17.8(33) 20.3(28) 21.4(32) 21.4(21) 27.9(33) 27.9(22)
+  audio: zero-length packets 1, bad packets 0, transfers not completed 0
+  audio bytes per transfer: min 1344 median 1536 max 1548; under 1400: 1
+  audio missing against time: -0.7 ms at the end (lowest in the last second); steps > 3 ms in a second: 0: 
+05:26:31 r3-q32: audio lock (resample): locked at the end, ratio +34.2 ppm, error +0.076 ms, in=28789440 out=28790068 frames, slips=0, resyncs=0
+  audio cb to audio cb               n  74653  median   7.999  99 %  10.385  99.9 %  38.625  max  253.073 ms
+  video cb to video cb               n  74635  median   8.000  99 %   8.407  99.9 %  38.094  max   71.434 ms
+  no callback running (thread in libusb) n 149289  median   3.104  99 %   4.896  99.9 %  34.192  max  253.034 ms
+  gaps > 20 ms with no callback running: 425; times (s): 4.0(26) 7.4(27) 8.5(34) 9.9(34) 11.0(31) 13.4(34) 15.5(34) 16.5(32) 21.5(33) 24.5(34) 27.0(36) 28.1(34) 28.1(20) 29.5(33)
+  audio: zero-length packets 0, bad packets 0, transfers not completed 0
+  audio bytes per transfer: min 1408 median 1536 max 1540; under 1400: 0
+  audio missing against time: 245.1 ms at the end (lowest in the last second); steps > 3 ms in a second: 1: 600s:+246

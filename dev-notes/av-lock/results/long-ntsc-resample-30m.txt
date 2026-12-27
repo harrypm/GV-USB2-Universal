@@ -1,0 +1,59 @@
+run long-ntsc-resample-30m: standard ntsc, lock resample, path dshow, 1800 s, 2026-12-26 03:25
+capture exit code 0; audio.nut 115562694 bytes; reduce exit 0
+video: 53947 frames, first pts 0.047633 s, span 1800.032 s, period 33.3667 ms
+  frames missing (pts gaps): 0 in 0 places; steps off the period by > 5 us: 0; largest 0.7 us
+  luma of the measured box: median 16.1, max 235.8
+  flashes: 900, every 60 frames (1 intervals differ)
+  luma around a flash (frame before, flash, 2 after): 16, 236, 16, 16
+audio: 180001 packets of 480 samples, first pts 0.000000 s, 86400000 samples decoded = 1800.000 s (last packet starts at sample 86400000)
+  timestamp gaps between packets: 0
+  audio start - video start: -47.63 ms
+  left: dc -1.04 peak 9280.0 threshold 2320.0 frames 86400000
+  beeps: 899, interval 96078.168 samples mean (min 73806, max 96671); peak 9244
+  beep start by centroid minus by threshold: -0.042 ms mean, spread 0.149 ms
+audio - video at the flashes (899 events):
+  first +22.066 ms, last +22.123 ms, min -165.708, max +26.688
+  fitted drift +16.22 ms/hour = +4.51 ppm
+  after the first 60 s: mean +19.703 ms, min -165.708, max +26.688, peak to peak 192.396 ms
+tone (997 Hz, right channel, 17998 blocks of 0.1 s):
+  amplitude median 4453 (min 1907, max 4456) of 32768
+  audio clock against the source: -87.180 ppm over the capture (-313.85 ms/hour), end - start -154.129 ms
+  after the first 60 s: -81.661 ppm, peak to peak 156.6842 ms, rms about the line 43358.8 us
+  largest step between blocks: 499.6 us at 369.9 s (one sample = 20.8 us)
+  tone against everything else, per block: median 51.0 dB, worst -6.5 dB; 465 blocks more than 6 dB under the median
+  worst blocks: -4.3 dB at 369.9 s, -6.5 dB at 370.1 s, -4.2 dB at 373.1 s, -4.3 dB at 375.2 s, -4.2 dB at 408.1 s
+  blocks with the amplitude off by > 20 %: 384
+  time (s)   audio time error by the tone (ms)   audio - video at the nearest flash (ms)
+         2      -0.0449                          +22.046
+         5      -0.0835                          +21.962
+        10      +0.0665                          +22.158
+        20      +0.0594                          +22.141
+        30      -0.0052                          +22.086
+        45      -0.0224                          +22.082
+        60      +0.0548                          +22.151
+       120      -0.0013                          +22.094
+       300      +0.0102                          +22.105
+       600    -154.0867                          +22.137
+       900    -154.0286                          +22.192
+      1200    -154.1077                          +22.113
+      1800    -154.1290                          +22.093
+  cross-check: drift by flash/beep +4.51 ppm, by the tone -87.18 ppm
+audio span - video span: -31.57 ms
+driver log, lines about the lock, errors and drops:
+  2026-12-26 02:55:19.222 [48808] audio started (48 kHz, 16-bit, stereo, 1920-byte chunks; lock to the video clock: resample)
+  2026-12-26 02:55:19.433 [48808] audio lock: measuring / no video, ratio +0.0 ppm, error +0.000 ms, in=7680 out=7656 frames, slips=0, resyncs=0
+  2026-12-26 02:55:19.950 [48808] video started (NTSC, Composite) in 735 ms: signal locked
+  2026-12-26 02:55:23.088 [48808] audio lock: acquiring, ratio -101.8 ppm, error -0.027 ms, in=183360 out=183336 frames, slips=0, resyncs=0
+  2026-12-26 02:55:43.135 [48808] audio lock: locked, ratio +27.3 ppm, error +0.039 ms, in=1145280 out=1145282 frames, slips=0, resyncs=0
+  2026-12-26 03:00:46.897 [48808] audio lock: locked, ratio +33.8 ppm, error +0.050 ms, in=15724320 out=15724651 frames, slips=0, resyncs=0
+  2026-12-26 03:01:30.138 [48808] audio lock: acquiring, ratio +6000.0 ppm, error +21.378 ms, in=17788320 out=17788904 frames, slips=0, resyncs=0
+  2026-12-26 03:02:23.129 [48808] audio lock: locked, ratio +53.8 ppm, error -0.100 ms, in=20317440 out=20328876 frames, slips=0, resyncs=0
+  2026-12-26 03:07:27.598 [48808] audio lock: locked, ratio +21.9 ppm, error +0.011 ms, in=34932000 out=34943760 frames, slips=0, resyncs=0
+  2026-12-26 03:12:31.435 [48808] audio lock: locked, ratio +36.6 ppm, error +0.068 ms, in=49515360 out=49527450 frames, slips=0, resyncs=0
+  2026-12-26 03:17:35.180 [48808] audio lock: locked, ratio +14.2 ppm, error -0.015 ms, in=64095360 out=64107778 frames, slips=0, resyncs=0
+  2026-12-26 03:22:38.998 [48808] audio lock: locked, ratio -4.7 ppm, error -0.159 ms, in=78678240 out=78690992 frames, slips=0, resyncs=0
+  2026-12-26 03:25:20.607 [48808] audio stopped: bytes=345721420 iso_err=0 overruns=0 odd=0
+  2026-12-26 03:25:20.607 [48808] audio lock (resample) at the stop: locked, ratio +44.7 ppm, error +0.150 ms, in=86430240 out=86443163 frames, slips=0, resyncs=0
+  2026-12-26 03:25:20.640 [48808] video stopped: frames=53954 dropped=0 partial=0 desyncs=0 overflows=0 iso_err=0 urb_err=0
+playout, last line: frame=53984 fps= 30 q=-0.0 size=N/A time=00:30:01.36 bitrate=N/A speed=   1x elapsed=0:30:00.25    
+capture ffmpeg, warnings: 
