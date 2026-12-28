@@ -1705,3 +1705,21 @@ filled gap, an hour-long run).
   flash to beep -0.03 to +0.18 ms, 0 frames missing, nothing lost.
 - Docs: AV-LOCK.md (state, time filter, the stop paragraph, table rows, CI note, still
   to do), WINDOWS-DRIVER.md 3, README roadmap, dev-notes 2026-12-28 section and results.
+
+### Follow-up - "Continue" (2026-12-28)
+
+- Hour, lock on, NTSC, the PC in use (installed 36c72c5): locked after 24 s and
+  throughout, flash to beep -0.64 to -0.61 ms (0.016 ms peak to peak), 0 frames
+  missing, nothing lost, channels right. The load sampler recorded nothing: Windows'
+  performance counters fail on this PC (c0000bb8); not repaired (would need
+  `lodctr /R` as admin).
+- The swap: the driver never switches the stick's I2S input off at stop. Tried the
+  I2S input off before the transfers are cancelled (test builds only): 160 library
+  start/stop cycles (8 and 16 transfers, both stops) and 16 DirectShow captures with
+  16 transfers (both stops), all in the right order. Could not bring the swap on;
+  the I2S-off stop costs ~128 ms of padding at the stop. Not adopted.
+- Test build `L:\gvusb2-build\build-swap16` (6 MB) installed for the DirectShow test,
+  then 36c72c5 reinstalled (dll 8F47E082A41DDD16...). The temporary source worktree on
+  L: removed.
+- Notes: dev-notes 2026-12-28 (NTSC hour, the swap tests), `swap/` (swaptest.c,
+  swap-run.ps1), results; AV-LOCK.md and README updated.

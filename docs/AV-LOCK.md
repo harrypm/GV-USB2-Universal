@@ -2,8 +2,9 @@
 
 **State: in libgvusb2, off by default, experimental. On a stick it holds the two
 together to 0.3 ms while the stick's audio arrives whole. The hour-long captures of
-2026-12-26 failed; on 2026-12-28 an hour with it on (PAL, a quiet PC, nothing lost)
-held flash and beep within 0.18 ms peak to peak.** In the long captures of 26 December
+2026-12-26 failed; on 2026-12-28 an hour with it on held flash and beep within 0.18 ms
+peak to peak (PAL, a quiet PC) and another within 0.016 ms (NTSC, the PC in use),
+nothing lost in either.** In the long captures of 26 December
 the stick's audio stream lost data on the
 way in, and the lock's answer to that is audible and in one case left the file 620 ms
 out. The cause was found on 2026-12-27 (the audio's USB queue ran dry while the host
@@ -315,19 +316,24 @@ unplugging does. The stick keeps it from one capture to the next. After an unplu
 came back after one capture with 16 transfers in flight and after 11 with 8, and once a
 stop of the stream on the bus (a 300 ms pause put in) turned it back in the middle of a
 capture. What sets it, and whether the stick can be reset without unplugging it, is not
-known; the driver cannot see it in the data. Details in the dev notes.
+known; the driver cannot see it in the data. It could not be brought on on purpose:
+on 2026-12-28, 160 start/stop cycles of the library and 16 DirectShow captures, with 8
+and with 16 transfers, all kept the order. Details in the dev notes.
 
 ## Still to do
 
-1. Long captures with the changes, lock on, NTSC, and with the PC under ordinary load
-   (where the stops happen): does `holes` count what is lost, and does the file stay in
-   sync? Done so far, 2026-12-28, PAL, a quiet PC, an hour each with nothing lost and 0
-   frames missing: lock off -83 ms by the end as the clocks drift; lock on -0.03 to
-   +0.18 ms all through, locked after 23 s and never out of it.
+1. Long captures with the lock on while the PC is busy enough for the stops to happen:
+   does `holes` count what is lost, and does the file stay in sync? Done so far,
+   2026-12-28, an hour each, nothing lost and 0 frames missing in all three: PAL lock
+   off -83 ms by the end as the clocks drift; PAL lock on -0.03 to +0.18 ms all through;
+   NTSC lock on (the PC in use, how busy not measured) -0.64 to -0.61 ms. Locked after
+   23 to 24 s and never out of it.
 2. Lost video frames are counted in only up to 0.5 s; longer hold-ups are taken as a
    break (the offset measured anew, the same audio comes out).
 3. The left/right swap: what sets it in the stick, and whether a register resets it
-   without unplugging (the I2S input and the ADC's GPIO lines did not).
+   without unplugging (the I2S input and the ADC's GPIO lines did not). Switching the
+   I2S input off at each stop was tried; the swap did not come either way in 176
+   starts, so that says nothing yet.
 4. macOS and Linux: whether their first round and their stops behave the same (the
    changes are Windows only until measured). The time stamps' own jitter (`stamp-dump`,
    built and not run).

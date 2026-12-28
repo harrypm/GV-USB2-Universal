@@ -315,6 +315,41 @@ counting in of lost frames did not come into it; that is shown by the pauses put
 above. The 26 December hour (`results/long-pal-resample-60m.txt`) ended 375 ms out
 after losses.
 
+### An hour, lock on, NTSC (17:21 to 18:21)
+
+The same build, `RESAMPLE`, NTSC, DirectShow, 3600 s, while the PC was in use
+(`results/long8-ntsc-resample-60m.txt`): locked 24 s after the audio start and never
+out of it (ratio +22.9 to +23.9 ppm in the 5-minute lines); flash to beep -0.640 to
+-0.608 ms over the hour, 0.016 ms peak to peak; by the tone -0.001 ppm against the
+source, rms 2.7 us about the line. 107 893 frames, none missing; no gap in the audio
+time stamps; `holes=0`; channels in the right order. How busy the PC was is not known:
+the load sampler got nothing, as Windows' performance counters fail on this PC
+(`Get-Counter`: c0000bb8; the WMI performance classes are missing). The -0.6 ms is the
+offset the capture started with, which the lock keeps (start offsets over 30 starts:
+-0.8 to +1.3 ms).
+
+### Trying to bring the swap on (18:23 to 18:53)
+
+The driver switches the stick's I2S input on at every start and never off (the kernel
+driver neither), so between captures the stick keeps sampling with nobody reading. If
+its buffer dropped a single 16-bit sample when full, the pairing would flip and stay so
+until the power goes. Test: the same with the I2S input switched off before the
+transfers are cancelled (test builds only, `GVUSB2_DBG_STOPMODE=1`).
+
+- `swap/swaptest.c`, the library alone: open, PAL, audio and video for 3 s, stop,
+  close, 3 s idle; 40 cycles each with 16 and with 8 transfers, the stop as it is and
+  with the I2S input off (`results/swap-library-cycles.txt`): **all 160 in the right
+  order**, no change between or within cycles.
+- DirectShow, where both swaps at a capture boundary happened, with 16 transfers (7 of
+  7 swapped there on 27 December): 8 captures with the I2S input off at the stop, then
+  8 without (`results/swap-dshow-ab.txt`): **all 16 in the right order**.
+- So it could not be brought on, and the test says nothing for or against the I2S
+  idea. Switching I2S off first also makes the last transfers come back nearly empty:
+  about 128 ms of silence put in at the stop instead of 5 ms. Not adopted.
+- What is known stays: it is a state of the stick, it turned up between captures (twice)
+  and once in a stop of the stream (back), unplugging clears it, and it is rare enough
+  that 176 starts in a row did not show it.
+
 ## Files in `results/`
 
 `*.txt` is the report of each run (with the driver log's lines about the lock);

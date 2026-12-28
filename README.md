@@ -255,8 +255,8 @@ driver first (`sudo modprobe -r gvusb2`). One-time udev rule:
   sync to 0.3 ms, and the hour-long captures failed on audio lost before it. That loss
   (the audio's USB queue running dry while the PC is busy) is now filled in on Windows,
   and the lock rides over such pauses (measured with pauses put in). An hour with it on
-  held 0.18 ms (PAL, a quiet PC); it stays off until NTSC and a busy PC have been
-  measured. See [AV-LOCK.md](docs/AV-LOCK.md).
+  held 0.18 ms in PAL and 0.016 ms in NTSC; it stays off until a capture with the PC
+  busy has been measured. See [AV-LOCK.md](docs/AV-LOCK.md).
 - **Linux**: the Rec. 601 level calibration in the kernel driver. It still starts with
   contrast 128, where the user-space core now uses calibrated values per standard.
 - **macOS**: install and test the camera extension with a paid developer team; a Core
