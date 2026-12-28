@@ -1723,3 +1723,19 @@ filled gap, an hour-long run).
   L: removed.
 - Notes: dev-notes 2026-12-28 (NTSC hour, the swap tests), `swap/` (swaptest.c,
   swap-run.ps1), results; AV-LOCK.md and README updated.
+
+### Follow-up - "Alright looks good, enable commit and push" (2026-12-28)
+
+- Taken as: the audio lock on by default. Made the default on Windows only
+  (`RESAMPLE`): measured there, and the stops are filled there; macOS and Linux keep it
+  off until measured. libgvusb2 (`audio.c` AUD_LOCK_DEFAULT, set in
+  `gvusb2_audio_init_state`), DirectShow (`AudioLock` absent = resample, 0 = off),
+  `gvusb2-capture` (sets the lock only with `--audio-lock`). test-audio-lock checks the
+  default per system.
+- Built and installed (ctest 4/4; dll 7647F025417E0CCB..., exe A0B784505032554A...).
+  On the stick: DirectShow with `AudioLock` absent -> resample, locked after 23 s;
+  `AudioLock=0` -> off; `gvusb2-capture` without the flag -> resample, locked;
+  `--audio-lock off` -> off. `AudioLock` left absent.
+- Docs: AV-LOCK.md (state, default, how to set it), INSTALL-WINDOWS.md (on by default,
+  how to turn it off), WINDOWS-DRIVER.md 7 and 8, README (signal, known limits with the
+  channel swap, roadmap), gvusb2.h, gvusb2-capture --help.

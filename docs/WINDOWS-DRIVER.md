@@ -337,13 +337,13 @@ box luma > 128, beep = `silencedetect` end.
   `-af "asetrate=47998.94,aresample=48000"` (stretches the audio to the video clock).
   `aresample=async` does **not** help here: the audio timestamps are sample counts, so
   they show no drift to correct.
-- **Fix at capture (in the library, off by default, experimental: on a stick it held
-  0.3 ms, but the hour-long captures failed, see AV-LOCK.md)**:
-  libgvusb2 can lock the audio to the video clock, so the file's audio ends up locked to
-  the video as a DeckLink's is. Setting `AudioLock` (DWORD, 1 = resample, 2 = slip) under
-  `HKCU\Software\GV-USB2-Universal`, read when the audio starts; the log shows the lock's
-  state and the ratio it applies. Method, simulation results and what is still open:
-  [AV-LOCK.md](AV-LOCK.md).
+- **Fix at capture (in the library, on by default on Windows since 2026-12-28; an hour
+  each in PAL and NTSC held 0.18 and 0.016 ms peak to peak, see AV-LOCK.md)**:
+  libgvusb2 locks the audio to the video clock, so the file's audio ends up locked to
+  the video as a DeckLink's is. Setting `AudioLock` (DWORD) under
+  `HKCU\Software\GV-USB2-Universal`: 0 = off, 1 or absent = resample, 2 = slip; read
+  when the audio starts; the log shows the lock's state and the ratio it applies.
+  Method, simulation results and what is still open: [AV-LOCK.md](AV-LOCK.md).
 
 ## 8. Known limits
 
@@ -412,7 +412,8 @@ box luma > 128, beep = `silencedetect` end.
   device gone or every transfer dead, so the application ends instead of waiting
   forever for frames.
 - The audio ADC runs on the stick's own clock, not locked to the video: measured
-  ≈ 22 ppm slow against a DeckLink source; audio leads by > 40 ms after ~41 min. See §7.
+  ≈ 22 ppm slow against a DeckLink source; without the lock audio leads by > 40 ms
+  after ~41 min. The lock (on by default) removes that. See §7.
 - PAL rows 574–575 are black (bridge window ceiling, as on Linux; measured Y 16.0).
 - **Right edge, columns 718–719, carry non-video data**: measured on PAL bars
   U = 255, V = 0, Y ≈ 94 (cols 708–717 are the blue bar: Y 34, U 214, V 113). 0xFF 0x00 is

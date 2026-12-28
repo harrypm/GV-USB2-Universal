@@ -1,10 +1,11 @@
 # Audio locked to the video clock (avlock)
 
-**State: in libgvusb2, off by default, experimental. On a stick it holds the two
-together to 0.3 ms while the stick's audio arrives whole. The hour-long captures of
-2026-12-26 failed; on 2026-12-28 an hour with it on held flash and beep within 0.18 ms
-peak to peak (PAL, a quiet PC) and another within 0.016 ms (NTSC, the PC in use),
-nothing lost in either.** In the long captures of 26 December
+**State: in libgvusb2, on by default on Windows (`RESAMPLE`) since 2026-12-28, off on
+macOS and Linux until measured there. On a stick it holds the two together to 0.3 ms
+while the stick's audio arrives whole. The hour-long captures of 2026-12-26 failed; on
+2026-12-28 an hour with it on held flash and beep within 0.18 ms peak to peak (PAL, a
+quiet PC) and another within 0.016 ms (NTSC, the PC in use), nothing lost in either.
+Not yet measured: an hour on a busy PC.** In the long captures of 26 December
 the stick's audio stream lost data on the
 way in, and the lock's answer to that is audible and in one case left the file 620 ms
 out. The cause was found on 2026-12-27 (the audio's USB queue ran dry while the host
@@ -13,7 +14,7 @@ pause was the video frames lost in it; avlock counts them in since 2026-12-28, a
 pauses of 50 to 450 ms put in on a stick it held within 0.3 ms. See
 [On a stick](#on-a-stick-2026-12-26). The lock
 (`src/libgvusb2/avlock.c`) runs inside
-the library when it is switched on (see
+the library (see
 [Where it is and how to turn it on](#where-it-is-and-how-to-turn-it-on)). The numbers
 under [Results](#results) come from a model of the clocks and of USB delivery
 (`tests/test-avlock.c`), not from a capture.
@@ -65,11 +66,15 @@ consumer does not take), the audio delivery thread converts each chunk, and the 
 gets chunks of the size it asked for whose `pos` runs on the video clock. Nothing else
 changes for the consumer.
 
-| Where | How to turn it on |
+**Default:** `RESAMPLE` on Windows, off on macOS and Linux (the library's default,
+`audio.c`: the stops of the audio stream are filled in on Windows only, and the lock has
+been measured on a stick only there).
+
+| Where | How to set it |
 |---|---|
-| Windows, DirectShow devices (Vrecord, ffmpeg, OBS) | `reg add "HKCU\Software\GV-USB2-Universal" /v AudioLock /t REG_DWORD /d 1 /f` (1 = resample, 2 = slip, 0 or absent = off). Read when the audio starts. |
-| `gvusb2-capture` (all systems) | `--audio-lock resample` or `--audio-lock slip` |
-| Any program on libgvusb2 | environment variable `GVUSB2_AUDIO_LOCK=resample`, `slip` or `off`; it overrides the two above |
+| Windows, DirectShow devices (Vrecord, ffmpeg, OBS) | on unless set otherwise. Off: `reg add "HKCU\Software\GV-USB2-Universal" /v AudioLock /t REG_DWORD /d 0 /f` (0 = off, 1 or absent = resample, 2 = slip). Read when the audio starts. |
+| `gvusb2-capture` | `--audio-lock off`, `resample` or `slip`; without it the library's default |
+| Any program on libgvusb2 | `gvusb2_audio_set_lock()`, or the environment variable `GVUSB2_AUDIO_LOCK=resample`, `slip` or `off`, which overrides the rest |
 | Linux kernel driver (V4L2 + ALSA devices) | not available: the two devices have their own time stamps, the lock would belong in the capture program |
 
 What to expect:

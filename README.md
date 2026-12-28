@@ -132,7 +132,9 @@ extension (Xcode and a paid developer team):
 - **Video**: 720x576 at 25 fps (PAL, 50i) or 720x480 at 29.97 fps (NTSC, 59.94i), 8-bit
   4:2:2 UYVY as the stick delivers it, interlaced, top field first. Linux and Windows
   also offer YUYV / YUY2.
-- **Audio**: PCM, 48 kHz, stereo, 16-bit.
+- **Audio**: PCM, 48 kHz, stereo, 16-bit. On Windows it is locked to the picture's
+  clock by default, so long captures hold sync (an hour measured: within 0.2 ms); see
+  [AV-LOCK.md](docs/AV-LOCK.md).
 - **Inputs**: Composite and S-Video, switchable during a capture.
 - **Standard**: PAL or NTSC, detected from the source.
 - **Picture controls**: brightness, contrast, saturation, hue, sharpness.
@@ -146,10 +148,16 @@ extension (Xcode and a paid developer team):
 - **USB**: use a USB 2.0 hi-speed port on the computer, not a hub. The stick streams
   about 21 MB/s.
 - **One program at a time** on Windows and macOS: a second program gets "device busy".
-- **Audio is not locked to the picture.** The stick samples audio on its own clock.
-  Measured on the stick tested: about 80 to 120 ms of drift per hour. Check sync at the
-  end of a long capture; the numbers and the correction are in
+- **Audio is locked to the picture on Windows only.** The stick samples audio on its own
+  clock: about 80 to 120 ms of drift per hour on the stick tested. On Windows the driver
+  converts it to the picture's clock (on by default). On Linux and macOS, and on Windows
+  with the lock switched off, check sync at the end of a long capture; the numbers and
+  the correction are in
   [WINDOWS-DRIVER.md §7](docs/WINDOWS-DRIVER.md#7-av-timing-offset-and-drift).
+- **Left and right swapped, now and then.** The stick sometimes delivers the two audio
+  channels the other way round, from one capture on, until it is unplugged. Seen a few
+  times in about 200 test captures; the cause is in the stick and not known yet
+  ([AV-LOCK.md](docs/AV-LOCK.md#27-december-where-the-audio-went)).
 - **A PAL / NTSC change of the source during a recording ends it** (Windows), or needs a
   stop and start (Linux). Start again and it opens in the new standard.
 - **Interlaced only**: frames are delivered as the stick sends them. Deinterlace in the
@@ -249,14 +257,11 @@ driver first (`sudo modprobe -r gvusb2`). One-time udev rule:
 ## Roadmap
 
 - **VBI capture**: frame modes that keep the VBI lines (720x608 PAL, 720x512 NTSC).
-- **Audio locked to the video clock**, so long captures hold sync without a correction.
-  The lock is in the library and can be switched on (Windows devices and
-  `gvusb2-capture`), but it is off by default and experimental: on a stick it held
-  sync to 0.3 ms, and the hour-long captures failed on audio lost before it. That loss
-  (the audio's USB queue running dry while the PC is busy) is now filled in on Windows,
-  and the lock rides over such pauses (measured with pauses put in). An hour with it on
-  held 0.18 ms in PAL and 0.016 ms in NTSC; it stays off until a capture with the PC
-  busy has been measured. See [AV-LOCK.md](docs/AV-LOCK.md).
+- **Audio locked to the video clock on Linux and macOS.** On Windows it is on by default
+  (an hour each in PAL and NTSC held 0.18 and 0.016 ms). The lock is in the library and
+  runs on macOS with `gvusb2-capture --audio-lock resample`, but the gaps in the audio
+  stream it relies on being filled are filled on Windows only, and nothing has been
+  measured there. See [AV-LOCK.md](docs/AV-LOCK.md).
 - **Linux**: the Rec. 601 level calibration in the kernel driver. It still starts with
   contrast 128, where the user-space core now uses calibrated values per standard.
 - **macOS**: install and test the camera extension with a paid developer team; a Core

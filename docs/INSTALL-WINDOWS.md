@@ -241,25 +241,25 @@ drifts toward leading it by about 22 ppm. That is roughly 80 ms per hour, and pa
 usual 40 ms audio-lead tolerance after about 40 minutes. Each stick differs, and so do
 temperature and the source deck.
 
-For long captures, check sync at the end of the file and correct the audio rate
-afterwards if needed. The numbers, the reason and the correction command are in
-[WINDOWS-DRIVER.md §7](WINDOWS-DRIVER.md#7-av-timing-offset-and-drift).
+With the lock below switched off, check sync at the end of a long file and correct the
+audio rate afterwards if needed. The numbers, the reason and the correction command are
+in [WINDOWS-DRIVER.md §7](WINDOWS-DRIVER.md#7-av-timing-offset-and-drift).
 
-**Experimental: lock the audio to the video.** The driver can convert the audio to the
-video clock while capturing, so the two do not drift apart. It is off by default and
-not ready for real captures: measured on a stick it held sync to 0.3 ms, but in the
-hour-long tests audio was lost on the way in and the lock's correction of that can be
-heard and once left the file 0.6 s out ([AV-LOCK.md](AV-LOCK.md#on-a-stick-2026-12-26)).
-To try it:
+**The driver locks the audio to the video (on by default).** It converts the audio to
+the video clock while capturing, so the two do not drift apart and no correction is
+needed afterwards. Measured on a stick: an hour in PAL held sync within 0.18 ms, an hour
+in NTSC within 0.016 ms ([AV-LOCK.md](AV-LOCK.md)). `gvusb2-dshow.log` shows
+`lock to the video clock: resample` when a capture starts and, about 23 s in,
+`audio lock: locked` with the correction in ppm.
+
+To turn it off (the audio then comes as the stick samples it, with the drift above):
 
 ```powershell
-reg add "HKCU\Software\GV-USB2-Universal" /v AudioLock /t REG_DWORD /d 1 /f
+reg add "HKCU\Software\GV-USB2-Universal" /v AudioLock /t REG_DWORD /d 0 /f
 ```
 
-To turn it off again, the same with `/d 0`. It takes effect the next time a capture
-starts. `gvusb2-dshow.log` then shows `lock to the video clock: resample` and, about
-23 s into the capture, `audio lock: locked` with the correction in ppm. Details:
-[AV-LOCK.md](AV-LOCK.md).
+To turn it on again, delete the value or set it to `1`. It takes effect the next time a
+capture starts.
 
 ## Updating and uninstalling
 

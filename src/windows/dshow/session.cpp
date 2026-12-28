@@ -219,7 +219,7 @@ int Session::startAudio(size_t chunk_bytes, gvusb2_audio_cb cb, void *user, std:
         *err = "audio already running";
         return GVUSB2_ERR_BUSY;
     }
-    const DWORD want = readSetting(L"AudioLock", 0);
+    const DWORD want = readSetting(L"AudioLock", 1);   // absent: resample
     gvusb2_audio_set_lock(ctx_, want == 1   ? GVUSB2_AUDIO_LOCK_RESAMPLE
                                 : want == 2 ? GVUSB2_AUDIO_LOCK_SLIP
                                             : GVUSB2_AUDIO_LOCK_OFF);

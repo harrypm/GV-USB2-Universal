@@ -250,7 +250,8 @@ static void usage(FILE *f)
 "  --audio-lock off|resample|slip\n"
 "                            lock the audio to the video clock, so their\n"
 "                             counts do not drift apart (docs/AV-LOCK.md);\n"
-"                             default off, or GVUSB2_AUDIO_LOCK\n"
+"                             default resample on Windows, off on the\n"
+"                             other systems; GVUSB2_AUDIO_LOCK overrides\n"
 "  --list                    print one line per GV-USB2 plugged in, without\n"
 "                             opening it (also while another program\n"
 "                             captures), and exit\n"
@@ -324,6 +325,7 @@ int main(int argc, char **argv)
     int audio_only = 0, audio_running = 0;
     int mkv = 0, no_audio = 0, list_only = 0, detect_only = 0;
     gvusb2_audio_lock audio_lock = GVUSB2_AUDIO_LOCK_OFF;
+    int audio_lock_given = 0;   /* else the library's default */
     long want_frames = 0, want_seconds = 0, stats_interval = 5;
     /* per control (shared-controls.h order): set by an option here */
     int have[SC_COUNT] = { 0 }, have_input = 0, shared = 1;
@@ -393,6 +395,7 @@ int main(int argc, char **argv)
         case 14: detect_only = 1; break;
         case 15: shared = 0; break;
         case 16:
+            audio_lock_given = 1;
             if (!strcmp(optarg, "off")) audio_lock = GVUSB2_AUDIO_LOCK_OFF;
             else if (!strcmp(optarg, "resample")) audio_lock = GVUSB2_AUDIO_LOCK_RESAMPLE;
             else if (!strcmp(optarg, "slip")) audio_lock = GVUSB2_AUDIO_LOCK_SLIP;
@@ -569,7 +572,8 @@ int main(int argc, char **argv)
         g_mkv_on = 1;
         if (!no_audio) {
             g_mkv.audio = 1;
-            gvusb2_audio_set_lock(ctx, audio_lock);
+            if (audio_lock_given)
+                gvusb2_audio_set_lock(ctx, audio_lock);
             r = gvusb2_audio_start(ctx, 0, mkv_audio_cb, NULL);
             if (r) {
                 g_mkv.audio = 0;
@@ -604,7 +608,8 @@ int main(int argc, char **argv)
             return 1;
         }
         wav_header(g_wav, 0);
-        gvusb2_audio_set_lock(ctx, audio_lock);
+        if (audio_lock_given)
+            gvusb2_audio_set_lock(ctx, audio_lock);
         r = gvusb2_audio_start(ctx, 0, audio_cb, NULL);
         if (r) {
             fprintf(stderr, "gvusb2-capture: audio failed: %s (%s)\n",

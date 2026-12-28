@@ -43,12 +43,18 @@
 
 #ifdef _WIN32
 #define AUD_GAPFILL 1           /* see the top */
+/* the lock's default: on where it has been measured on a stick (an hour
+ * each in PAL and NTSC, pauses put in; docs/AV-LOCK.md) and the stops are
+ * filled in; off elsewhere until measured there */
+#define AUD_LOCK_DEFAULT GVUSB2_AUDIO_LOCK_RESAMPLE
 #else
 #define AUD_GAPFILL 0
+#define AUD_LOCK_DEFAULT GVUSB2_AUDIO_LOCK_OFF
 #endif
 
 void gvusb2_audio_init_state(gvusb2_ctx *c)
 {
+    c->alk_mode = AUD_LOCK_DEFAULT;
     pthread_mutex_init(&c->alock, NULL);
     pthread_cond_init(&c->acond, NULL);
     pthread_mutex_init(&c->lk_lock, NULL);

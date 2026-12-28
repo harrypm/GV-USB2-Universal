@@ -265,9 +265,12 @@ void gvusb2_get_audio_stats(const gvusb2_ctx *ctx, gvusb2_audio_stats *out);
  *   SLIP      keeps every sample as captured, and drops or repeats one
  *             when the clocks have moved a whole sample apart
  *
- * Off by default. Set before gvusb2_audio_start() (GVUSB2_ERR_BUSY while
- * audio runs). The environment variable GVUSB2_AUDIO_LOCK (off, resample,
- * slip) overrides it at audio start. While no video streams, and for the
+ * Default: RESAMPLE on Windows, where it has been measured on a stick and
+ * the stops of the audio stream are filled in (audio.c); OFF on the other
+ * systems until it has been measured there. Set before gvusb2_audio_start()
+ * (GVUSB2_ERR_BUSY while audio runs). The environment variable
+ * GVUSB2_AUDIO_LOCK (off, resample, slip) overrides it at audio start.
+ * While no video streams, and for the
  * first seconds, the audio passes at ratio 1 (RESAMPLE and SLIP: bit for
  * bit). Starting or stopping video does not interrupt the audio.
  */

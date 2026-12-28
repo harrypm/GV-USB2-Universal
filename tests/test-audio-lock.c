@@ -532,6 +532,18 @@ static void test_api(void)
     gvusb2_ctx *c = mk_ctx(25, 1, GVUSB2_AUDIO_LOCK_OFF, &s);
     gvusb2_audio_lock_stats ls;
 
+    {   /* the default a new context gets */
+        gvusb2_ctx *d = calloc(1, sizeof(*d));
+
+        gvusb2_audio_init_state(d);
+#ifdef _WIN32
+        CHECK(d->alk_mode == GVUSB2_AUDIO_LOCK_RESAMPLE);
+#else
+        CHECK(d->alk_mode == GVUSB2_AUDIO_LOCK_OFF);
+#endif
+        gvusb2_audio_free_state(d);
+        free(d);
+    }
     CHECK(gvusb2_audio_set_lock(c, (gvusb2_audio_lock)7) == GVUSB2_ERR_INVALID);
     CHECK(gvusb2_audio_set_lock(c, GVUSB2_AUDIO_LOCK_SLIP) == GVUSB2_OK);
     CHECK(c->alk_mode == GVUSB2_AUDIO_LOCK_SLIP);
