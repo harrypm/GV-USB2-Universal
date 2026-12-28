@@ -1739,3 +1739,19 @@ filled gap, an hour-long run).
 - Docs: AV-LOCK.md (state, default, how to set it), INSTALL-WINDOWS.md (on by default,
   how to turn it off), WINDOWS-DRIVER.md 7 and 8, README (signal, known limits with the
   channel swap, roadmap), gvusb2.h, gvusb2-capture --help.
+
+### Follow-up - "Push it to GH, cleanup the branches into one main with updated docs let me see for approval before pushing publicly" (2026-12-28)
+
+- Taken as: one main branch with the docs up to date, previewed on Forgejo; nothing to
+  GitHub until approved.
+- Branches before: Forgejo `master` 6d7a43b, `windows-port` b8d9d6a, `macos-port`
+  b13466e, `release-prep` b13c3c9, `av-lock` 504dd6a; GitHub (private, default
+  `master`) `master` 6d7a43b, `windows-port` b8d9d6a, `macos-port` b13466e. All of them
+  are ancestors of `av-lock`: `master` fast-forwarded to it, nothing lost. The others
+  deleted locally and on Forgejo (their tips above, all reachable from `master`).
+  `vbi-frame-mode` (CI repo only, another session's work) left alone, not merged.
+- Docs: WINDOWS-DRIVER.md and MACOS-DRIVER.md no longer name the branch they were
+  written on.
+- History, for the decision before publishing: the files are clean; old commits still
+  have the user name in paths (3 commits), a LAN address (2) and two author e-mail
+  addresses. Not rewritten (needs a yes).

@@ -1,6 +1,6 @@
 # GV-USB2 on Windows — how the driver works
 
-Written 2026-12-08 alongside the first working build (branch `windows-port`). Install
+Written 2026-12-08 alongside the first working build, kept up to date since. Install
 and use: [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md). Device protocol:
 [hardware/usb-protocol-notes.md](hardware/usb-protocol-notes.md).
 

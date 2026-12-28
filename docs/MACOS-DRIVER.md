@@ -1,6 +1,6 @@
 # GV-USB2 on macOS — how the driver works
 
-Written 2026-12-10 alongside the first build (branch `macos-port`, from `windows-port`).
+Written 2026-12-10 alongside the first build, kept up to date since.
 Install and use: [INSTALL-MACOS.md](INSTALL-MACOS.md). Device protocol:
 [hardware/usb-protocol-notes.md](hardware/usb-protocol-notes.md). Windows counterpart:
 [WINDOWS-DRIVER.md](WINDOWS-DRIVER.md).
