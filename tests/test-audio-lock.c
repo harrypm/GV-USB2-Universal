@@ -145,6 +145,15 @@ struct sim {
     double jitter_us;           /* +- on every completion time */
     int    video;               /* frames arrive */
     int    take_every_ms;       /* the consumer's pace; 0 = at once */
+    /* a stop of the audio stream on the bus (audgap.h): the audio of
+     * [hole_from, hole_to) ms is lost; at fill_at that much silence goes
+     * into the ring, as audio.c does when it finds the stop. The event
+     * thread was held up for the same time: video_hold 1 = the frames that
+     * ended in it are handed over late, all at hole_to; 2 = they are lost
+     * and the frame count does not move for them */
+    uint64_t hole_from, hole_to, fill_at;
+    int      video_hold;
+    uint64_t hole_bytes;
     /* state */
     uint64_t ms;                /* host time since the start */
     double   pb;                /* bytes the crystal has produced */
@@ -201,19 +210,39 @@ static void run_ms(struct sim *m, uint64_t ms)
 
         /* frames that ended in it, at their real time */
         if (m->video) {
+            const int held = m->video_hold && m->ms > m->hole_from &&
+                             m->ms <= m->hole_to;
+
             m->pv += 1e-3 * m->fps * (1.0 + m->src_ppm * 1e-6);
             while ((uint64_t)floor(m->pv) > m->frames) {
                 double f = ((double)(m->frames + 1) - pv0) / (m->pv - pv0);
                 double t = t0 + f * 1e-3 + jitter(m);
 
+                if (held && m->video_hold == 1)
+                    t = (double)m->hole_to * 1e-3;   /* the late callback */
                 c->pkt_t_ns = T0_NS + (int64_t)llround(t * 1e9);
-                gvusb2_frame_ready(c);
+                if (!(held && m->video_hold == 2))
+                    gvusb2_frame_ready(c);
                 m->frames++;
             }
         }
 
-        /* the audio transfer: eight packets */
-        if (slot == 7) {
+        /* the audio stream stopped on the bus: this packet is lost */
+        if (m->ms > m->hole_from && m->ms <= m->hole_to) {
+            m->hole_bytes += m->pkt_len[slot];
+            m->pkt_len[slot] = 0;
+        }
+        if (m->fill_at && m->ms == m->fill_at) {
+            /* audio.c: the stop found, filled with silence, whole frames */
+            pthread_mutex_lock(&c->alock);
+            gvusb2_audio_ring_put(c, NULL, (size_t)(m->hole_bytes -
+                                  m->hole_bytes % GVUSB2_AUDIO_FRAME));
+            pthread_mutex_unlock(&c->alock);
+        }
+
+        /* the audio transfer: eight packets (none while the thread is held
+         * up: the next callback comes after it, with the time of then) */
+        if (slot == 7 && !(m->ms > m->hole_from && m->ms < m->hole_to)) {
             double t = (double)m->ms * 1e-3 + jitter(m);
 
             pthread_mutex_lock(&c->alock);
@@ -434,6 +463,69 @@ static void test_audio_only(void)
     rm_ctx(c);
 }
 
+/* lock on, then a stop of the audio stream on the bus, filled in later
+ * with silence (what audio.c does on Windows). The lock must not chase it:
+ * afterwards the audio stands against the video clock where it stood.
+ * Its time filter leaves the arrivals before the fill out (more than 10 ms
+ * off its line, for less than 1 s), so it does not. Returns the worst
+ * offset afterwards, ms. */
+static double test_hole(int hole_ms, int fill_delay_ms, int video_hold,
+                        int expect_ok)
+{
+    struct sink s;
+    gvusb2_ctx *c = mk_ctx(25, 1, GVUSB2_AUDIO_LOCK_RESAMPLE, &s);
+    const double per_frame = GVUSB2_AUDIO_RATE / 25.0;
+    gvusb2_audio_lock_stats ls, l0;
+    struct sim m;
+    double d0, d, worst = 0.0, ratio_dev = 0.0;
+    uint64_t k;
+
+    sim_init(&m, c, 25.0);
+    m.adc_ppm = -22.0;
+    m.src_ppm = 4.0;
+    m.jitter_us = 100.0;
+    s.skip_frames = 64;
+    run_ms(&m, 60000);
+    gvusb2_get_audio_lock_stats(c, &l0);
+    CHECK(l0.state == 2);
+    d0 = (double)l0.out_frames + (m.pb / GVUSB2_AUDIO_FRAME -
+                                  (double)l0.in_frames) - m.pv * per_frame;
+
+    m.hole_from = m.ms;
+    m.hole_to = m.ms + (uint64_t)hole_ms;
+    m.fill_at = m.hole_to + (uint64_t)fill_delay_ms;
+    m.video_hold = video_hold;
+    /* 30 s after it, watching the audio's place against the video clock
+     * (the silence counted in, the audio not yet filled in counted as
+     * missing) and the ratio */
+    for (k = 0; k < 300; k++) {
+        run_ms(&m, 100);
+        gvusb2_get_audio_lock_stats(c, &ls);
+        if (m.ms >= m.fill_at) {
+            d = (double)ls.out_frames + (m.pb / GVUSB2_AUDIO_FRAME -
+                                         (double)ls.in_frames) - m.pv * per_frame;
+            if (fabs(d - d0) > worst)
+                worst = fabs(d - d0);
+        }
+        if (fabs(ls.ratio_ppm - l0.ratio_ppm) > ratio_dev)
+            ratio_dev = fabs(ls.ratio_ppm - l0.ratio_ppm);
+    }
+    gvusb2_get_audio_lock_stats(c, &ls);
+    fprintf(stderr, "  hole %4d ms, filled %3d ms later, video %s: worst %.2f ms "
+                    "off afterwards, ratio moved by up to %.0f ppm, state %d, "
+                    "resyncs %llu\n",
+            hole_ms, fill_delay_ms,
+            video_hold == 0 ? "on time   " : video_hold == 1 ? "late      " : "lost (seq)",
+            worst / 48.0, ratio_dev, ls.state, (unsigned long long)ls.resyncs);
+    if (expect_ok) {
+        CHECK(ls.state == 2 && ls.resyncs == 0);
+        CHECK(worst / 48.0 < 1.0);
+        CHECK(ratio_dev < 200.0);
+    }
+    rm_ctx(c);
+    return worst / 48.0;
+}
+
 static void test_api(void)
 {
     struct sink s;
@@ -485,6 +577,17 @@ int main(void)
     test_lock(25, 1, GVUSB2_AUDIO_LOCK_RESAMPLE, 25.0, -300.0);
     test_lock(30000, 1001, GVUSB2_AUDIO_LOCK_SLIP, -22.0, 150.0);
     test_video_restart();
+    test_hole(100, 200, 0, 1);
+    test_hole(300, 200, 0, 1);
+    test_hole(600, 200, 0, 1);
+    test_hole(300, 200, 1, 1);
+    /* the video's own queue ran dry too: frames lost without the frame
+     * count moving. avlock counts them in from the times of the frames
+     * after them; before it did, the lock followed them (measured on a
+     * stick 2026-12-27 with pauses of 200 ms and more put in,
+     * dev-notes/av-lock) */
+    test_hole(300, 200, 2, 1);
+    test_hole(450, 200, 2, 1);
     test_api();
 
     if (failures) {

@@ -46,6 +46,9 @@
 #define LOCK_OUT    0.020     /* s: back to the fast loop above this */
 #define RESYNC      0.5       /* s: take the offset anew above this */
 #define GAP_MAX     (10 * 48000)  /* frames of silence filled in at most */
+#define LOST_RUN    3         /* video: arrivals in a row the same whole number
+                                 of frame periods late = frames lost */
+#define LOST_MIN_IN 50        /* ... once the line has taken this many in */
 
 struct tfilt {
     int      init;
@@ -55,6 +58,13 @@ struct tfilt {
     double   pnom;
     double   t_out;  /* host time of the first arrival left out in the
                         present run of them; < 0: none */
+    /* video only (whole = 1): frames lost while the host held the stream up
+     * leave the count behind the clock. tf_update() moves it on by them. */
+    int      whole;
+    uint64_t lost;   /* frame periods added to the counts given */
+    uint64_t k_run;  /* periods late in the present run of arrivals */
+    unsigned n_run;  /* arrivals in it */
+    unsigned n_in;   /* arrivals taken in since the line began */
 };
 
 struct gvusb2_avlock {
@@ -104,13 +114,49 @@ static void tf_update(struct tfilt *f, uint64_t count, double t)
         f->t = t;
         f->p = f->pnom;
         f->t_out = -1.0;
+        f->lost = 0;
+        f->n_run = f->n_in = 0;
         return;
     }
+    count += f->lost;
     if (count <= f->c)
         return;
     dn = (double)(count - f->c);
     pred = f->t + dn * f->p;
     e = t - pred;
+    if (f->whole && e > DLL_OUT && f->n_in >= LOST_MIN_IN) {
+        /*
+         * Frames lost: the event thread was held up for longer than the
+         * video transfers in flight cover, the stream stopped on the bus,
+         * and the frames that ended meanwhile never came (no frame end, so
+         * no count). The source kept its timing: the frames after it come
+         * on the line, a whole number of periods late for their count. A
+         * held-up delivery does not look like that for long: those
+         * arrivals bunch up and their lateness falls by a period from one
+         * to the next. Up to RESYNC; past that the offset is taken anew.
+         */
+        const double k = floor(e / f->p + 0.5);
+
+        if (k >= 1.0 && k * f->p <= RESYNC &&
+            fabs(e - k * f->p) <= DLL_OUT) {
+            if (f->n_run && (uint64_t)k == f->k_run) {
+                f->n_run++;
+            } else {
+                f->k_run = (uint64_t)k;
+                f->n_run = 1;
+            }
+            if (f->n_run >= LOST_RUN) {
+                f->lost += f->k_run;
+                count += f->k_run;
+                f->n_run = 0;
+                dn = (double)(count - f->c);
+                pred = f->t + dn * f->p;
+                e = t - pred;
+            }
+        } else {
+            f->n_run = 0;
+        }
+    }
     if (fabs(e) > DLL_OUT) {
         /* the counts are still the stream's clock: carry the line on */
         if (f->t_out < 0.0)
@@ -125,6 +171,8 @@ static void tf_update(struct tfilt *f, uint64_t count, double t)
         return;
     }
     f->t_out = -1.0;
+    f->n_run = 0;
+    f->n_in++;
     /* second-order loop, critically damped, gains for the nominal time
      * this update spans (updates are not evenly spaced: lost frames,
      * chunks delivered in bursts) */
@@ -419,6 +467,7 @@ gvusb2_avlock *gvusb2_avlock_new(unsigned fps_num, unsigned fps_den,
     a->mode = mode;
     a->pnom = (double)fps_den / (double)fps_num;
     a->tv.pnom = a->pnom;
+    a->tv.whole = 1;
     a->ta.pnom = 1.0 / FS;
     a->g = 1.0;
     a->step = (uint64_t)1 << 32;
@@ -550,6 +599,7 @@ void gvusb2_avlock_get_stats(const gvusb2_avlock *a, gvusb2_avlock_stats *s)
     s->out_frames = a->out_total;
     s->slips = a->slips;
     s->resyncs = a->resyncs;
+    s->vlost = a->tv.lost;
 }
 
 void gvusb2_avlock_position(const gvusb2_avlock *a, uint64_t *out_frames,

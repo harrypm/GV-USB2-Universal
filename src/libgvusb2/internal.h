@@ -55,12 +55,13 @@
  * Measured on Windows: pauses of 20 to 40 ms about once a second on a busy
  * PC, 77 ms at most.
  *
- * Do not raise it without checking the channel order. With 16 the stick
- * delivered left and right swapped from the second capture on, and stayed
- * so until it was unplugged (Windows, 2026-12-27; the first swap that
- * evening followed runs with 16 and 32). With 8: the right order through 8
- * captures after an unplug, through 8 pauses of 30 to 500 ms, and through
- * about 50 captures before.
+ * 16 were tried (Windows, 2026-12-27): no better against the stops, and
+ * the stick delivered left and right swapped from the second capture on.
+ * It does that with 8 too (the 12th capture after an unplug, 2026-12-28),
+ * and a stop on the bus once swapped them back in the middle of a capture:
+ * the swap is a state the stick keeps until it is unplugged, not a matter
+ * of this number as far as is known (dev-notes/av-lock). 8 is what has the
+ * most captures behind it.
  */
 #ifndef GVUSB2_AUD_TRANSFERS
 #define GVUSB2_AUD_TRANSFERS   8

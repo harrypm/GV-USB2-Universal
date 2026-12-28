@@ -15,7 +15,8 @@
  *     transfer; video transfers of 64 microframes (8 ms); completions a
  *     little late, and much later during a host hiccup
  *   - the audio ring (1 s) and the 10 ms chunks cut from it
- *   - frames lost, audio packets lost, a stalled consumer, a signal break
+ *   - frames lost, audio packets lost, a stalled consumer, a signal break,
+ *     the host held up for longer than the video transfers in flight
  * Two ways of time-stamping are run:
  *   wire      the transfer's completion time, taken back by the packets
  *             (video) or samples (audio) that came after in the transfer
@@ -302,6 +303,11 @@ struct scen {
     double stall_at, stall_s;   /* the consumer stalls: frames dropped,
                                    audio ring overruns */
     double break_at, break_s;   /* no signal: no frames complete */
+    double hold_at, hold_s;     /* the host held up once: completions wait;
+                                   the frames that end after the 128 ms of
+                                   video transfers in flight are lost, and
+                                   seq does not move for them (no frame end
+                                   came); the audio's stop is filled */
 
     /* what is asked of the result */
     double settle_s;            /* counted from here */
@@ -320,10 +326,12 @@ struct res {
     double step_ppm;            /* largest ratio change over 1 s */
     double snr_db;
     uint64_t slips, resyncs, in_frames, out_frames;
+    uint64_t vlost, vlost_true; /* frames avlock counted in / really lost */
     unsigned unlocks;           /* times it fell out of LOCKED */
 };
 
 #define HN 4096                 /* ms of clock history */
+#define VQUEUE 0.128            /* s of video transfers in flight */
 
 static void simulate(const struct scen *sc, struct res *r, int trace)
 {
@@ -338,7 +346,7 @@ static void simulate(const struct scen *sc, struct res *r, int trace)
     int16_t in[CHUNK * 2], out[(CHUNK + 16) * 2];
     double th = 0.0, pv = 0.0, pa = 0.0, hic_until = -1.0;
     double vtc = 0.0, atc = 0.0;
-    uint64_t vdone = 0, a_true = 0, apos = 0, askip = 0, held = 0, j;
+    uint64_t vdone = 0, a_true = 0, apos = 0, askip = 0, held = 0, vlag = 0, j;
     int64_t lib_off = 0;        /* library's count - true count */
     size_t ring = 0, xfer = 0;
     int nvq = 0, prev_state = GVUSB2_AVLOCK_WARMUP, rebased = 0;
@@ -389,6 +397,10 @@ static void simulate(const struct scen *sc, struct res *r, int trace)
             if (u > hic_until)
                 hic_until = u;
         }
+        if (sc->hold_s > 0.0 && th >= sc->hold_at &&
+            th < sc->hold_at + sc->hold_s &&
+            hic_until < sc->hold_at + sc->hold_s)
+            hic_until = sc->hold_at + sc->hold_s;
 
         /* this frame's audio packet: what the crystal produced */
         n = (uint64_t)floor(pa) - a_true;
@@ -429,11 +441,16 @@ static void simulate(const struct scen *sc, struct res *r, int trace)
             for (q = 0; q < nvq; q++) {
                 double t;
 
+                if (sc->hold_s > 0.0 && vq[q].wire >= sc->hold_at + VQUEUE &&
+                    vq[q].wire < sc->hold_at + sc->hold_s) {
+                    vlag++;             /* lost, and seq does not move */
+                    continue;
+                }
                 if (stalled || (sc->vdrop_p > 0.0 && rnd() < sc->vdrop_p))
                     continue;           /* seq moves on, nothing delivered */
                 t = sc->stamp == ST_WIRE ? tc - (th - vq[q].wire)
                                          : tc + 50e-6 + 300e-6 * rnd();
-                gvusb2_avlock_video(a, vq[q].seq, ns(t));
+                gvusb2_avlock_video(a, vq[q].seq - vlag, ns(t));
             }
             nvq = 0;
         }
@@ -577,6 +594,8 @@ static void simulate(const struct scen *sc, struct res *r, int trace)
         gvusb2_avlock_get_stats(a, &s);
         r->slips = s.slips;
         r->resyncs = s.resyncs;
+        r->vlost = s.vlost;
+        r->vlost_true = vlag;
         r->in_frames = s.in_frames;
         r->out_frames = s.out_frames;
     }
@@ -656,6 +675,24 @@ static const struct scen scens[] = {
       .adc_ppm = -18, .src_ppm = 4, .break_at = 900, .break_s = 2,
       .excl_s = 60, .want_resyncs = 1,
       .settle_s = 60, .lim_ms = 0.3, .lim_step_ppm = 40 },
+    /* the host held up for 300 ms: 4 frames lost without seq moving
+     * (measured on a stick 2026-12-27: the lock followed them before
+     * avlock counted them in) */
+    { .name = "hold-300ms", PAL, 3600, ST_WIRE, RS,
+      .adc_ppm = -22, .src_ppm = 4, .hold_at = 900, .hold_s = 0.3,
+      .settle_s = 60, .lim_ms = 0.3, .lim_step_ppm = 40 },
+    { .name = "hold-300ms", PAL, 3600, ST_CALLBACK, RS,
+      .adc_ppm = -22, .src_ppm = 4, .hold_at = 900, .hold_s = 0.3,
+      .settle_s = 60, .lim_ms = 12, .lim_step_ppm = 1500 },
+    { .name = "hold-450ms", NTSC, 3600, ST_WIRE, RS,
+      .adc_ppm = -27.5, .src_ppm = 5, .hold_at = 900, .hold_s = 0.45,
+      .settle_s = 60, .lim_ms = 0.3, .lim_step_ppm = 40 },
+    /* more than 0.5 s of frames lost: not counted in, the offset is taken
+     * anew (the same audio comes out) */
+    { .name = "hold-1s", PAL, 3600, ST_WIRE, RS,
+      .adc_ppm = -22, .src_ppm = 4, .hold_at = 900, .hold_s = 1.0,
+      .excl_s = 60, .want_resyncs = 1,
+      .settle_s = 60, .lim_ms = 0.3, .lim_step_ppm = 40 },
     { .name = "pal-deck-slip", PAL, 3600, ST_WIRE, GVUSB2_AVLOCK_SLIP,
       .adc_ppm = -18, .src_ppm = 4,
       .settle_s = 60, .lim_ms = 0.3, .lim_step_ppm = 40 },
@@ -692,6 +729,11 @@ static void run_scens(void)
                      (unsigned long long)r.slips);
         else if (sc->tone)
             snprintf(note, sizeof(note), "S/N %.1f dB", r.snr_db);
+        if (r.vlost_true || r.vlost)
+            snprintf(note + strlen(note), sizeof(note) - strlen(note),
+                     "%s%llu of %llu lost frames counted in",
+                     note[0] ? ", " : "", (unsigned long long)r.vlost,
+                     (unsigned long long)r.vlost_true);
         if (r.resyncs || r.unlocks)
             snprintf(note + strlen(note), sizeof(note) - strlen(note),
                      "%s%llu resync, %u unlock", note[0] ? ", " : "",
@@ -707,6 +749,7 @@ static void run_scens(void)
         CHECK(r.err_max_ms < sc->lim_ms);
         CHECK(r.step_ppm < sc->lim_step_ppm);
         CHECK(r.resyncs == sc->want_resyncs);
+        CHECK(r.vlost == (sc->want_resyncs ? 0 : r.vlost_true));
         if (sc->mode == GVUSB2_AVLOCK_SLIP) {
             /* no more slips than the clocks' difference asks for */
             uint64_t d = r.in_frames > r.out_frames

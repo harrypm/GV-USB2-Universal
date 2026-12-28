@@ -58,6 +58,10 @@ typedef struct {
     uint64_t out_frames;  /* sample frames given out */
     uint64_t slips;       /* SLIP mode: samples dropped or repeated */
     uint64_t resyncs;     /* times the offset was taken anew (> 0.5 s jump) */
+    uint64_t vlost;       /* video frames counted in that never arrived: lost
+                             while the host held the stream up (the frames
+                             after them came a whole number of periods late
+                             for their seq) */
 } gvusb2_avlock_stats;
 
 /*
@@ -73,6 +77,9 @@ void gvusb2_avlock_free(gvusb2_avlock *a);
  * start: lost frames leave gaps, which is what keeps it a clock). t_ns is
  * a monotonic host time for the frame's end: the closer to the moment the
  * frame ended on the bus, the tighter the lock (see the test's results).
+ * Frames lost without seq moving (the stream stopped on the bus while the
+ * host was held up) are found from the times of those after them and
+ * counted in, up to 0.5 s of them (stats.vlost).
  */
 void gvusb2_avlock_video(gvusb2_avlock *a, uint64_t seq, int64_t t_ns);
 
