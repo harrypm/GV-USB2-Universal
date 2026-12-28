@@ -1769,3 +1769,20 @@ filled gap, an hour-long run).
   a bundle of the whole old history.
 - Licence: GPL-3.0-or-later confirmed; the kernel driver stays GPL-2.0-or-later (a
   kernel module cannot be GPL-3-only; "or later" lets it be used under v3).
+
+### Follow-up - GitHub: delete and recreate, public (2026-12-28)
+
+- GitHub kept the old commits (from the old port branches) after a force-push, and they
+  can still be opened by commit ID. Asked: delete and recreate the GitHub repository
+  (it held only the code: no issues, PRs, releases, stars, forks, secrets or webhooks).
+  Answer: recreate; new description "Open-source driver for the I-O DATA GV-USB2 analog
+  video capture stick on Linux, Windows and macOS".
+- Forgejo: rewritten master force-pushed (lease on the old tip), only `master` there.
+- GitHub: repository deleted and created again (issues and projects on, wiki off, as
+  before), `master` pushed, checked (53 commits, one author identity, no co-author lines,
+  an old commit ID not found, 0 Actions runs: there are no workflows), then made public.
+  Without a login: the page, the raw README, the hero image and `git ls-remote` work;
+  GitHub detects GPL-3.0.
+- VBI frame mode (question): no record of a test on a stick. The code is on the CI copy
+  `vbi-frame-mode` (macOS build check passed); it is not in master, so `--vbi` is not in
+  the published driver.
