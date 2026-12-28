@@ -1755,3 +1755,17 @@ filled gap, an hour-long run).
 - History, for the decision before publishing: the files are clean; old commits still
   have the user name in paths (3 commits), a LAN address (2) and two author e-mail
   addresses. Not rewritten (needs a yes).
+
+### Follow-up - answers: approve master, history "harry@opcomedia.com / harrypm only", GPL v3, screenshot good, make public (2026-12-28)
+
+- History rewritten with git-filter-repo 2.47.0 in a fresh clone: every author and
+  committer `harrypm <harry@opcomedia.com>`; the 31 Co-Authored-By lines removed (asked:
+  remove); the user name in paths -> `user` and the LAN address -> `LAN address` in 35
+  old file versions. 52 commits, dates and subjects kept; the tip's tree is identical to
+  the approved master (b6fc5b0). Scan of every file version and message afterwards:
+  no user paths, LAN addresses, other e-mail addresses, host names or co-author lines.
+  Old -> new commit IDs: `logs/commit-ids-before-2026-12-28.md`.
+- Restore point before the rewrite (AI Notebook, restore-points): a zip of master and
+  a bundle of the whole old history.
+- Licence: GPL-3.0-or-later confirmed; the kernel driver stays GPL-2.0-or-later (a
+  kernel module cannot be GPL-3-only; "or later" lets it be used under v3).
