@@ -1,0 +1,41 @@
+=== tests/test-avlock, the rows with the host held up (seeds 0 to 3), after 36c72c5
+--- seed 0
+  hold-300ms     wire        3600    -93.6 |             0.107    0.087   -0.076 |      23   +26.0     16.84 | 4 of 4 lost frames counted in
+  hold-300ms     callback    3600    -93.6 |             8.929    4.624   -5.589 |      23   +24.9    947.35 | 4 of 4 lost frames counted in
+  hold-450ms     wire        3600   -117.0 |             0.083    0.069   -0.070 |      23   +32.5      6.19 | 10 of 10 lost frames counted in
+  hold-1s        wire        3600    -93.6 |             0.029    0.011   +0.021 |      23   +26.0     18.70 | 0 of 22 lost frames counted in, 1 resync, 0 unlock
+test-avlock: all passed
+--- seed 1
+  hold-300ms     wire        3600    -93.6 |             0.092    0.073   -0.063 |      23   +26.0     17.40 | 4 of 4 lost frames counted in
+  hold-300ms     callback    3600    -93.6 |             8.924    4.610   -5.567 |      23   +24.9    948.59 | 4 of 4 lost frames counted in
+  hold-450ms     wire        3600   -117.0 |             0.096    0.083   -0.087 |      23   +32.5      5.42 | 10 of 10 lost frames counted in
+  hold-1s        wire        3600    -93.6 |             0.089    0.063   +0.085 |      23   +26.0     19.48 | 0 of 22 lost frames counted in, 1 resync, 0 unlock
+test-avlock: all passed
+--- seed 2
+  hold-300ms     wire        3600    -93.6 |             0.097    0.075   -0.073 |      23   +26.0     16.50 | 4 of 4 lost frames counted in
+  hold-300ms     callback    3600    -93.6 |             8.928    4.631   -5.581 |      23   +24.9    944.90 | 4 of 4 lost frames counted in
+  hold-450ms     wire        3600   -117.0 |             0.085    0.074   -0.076 |      23   +32.5      6.45 | 10 of 10 lost frames counted in
+  hold-1s        wire        3600    -93.6 |             0.033    0.014   +0.025 |      23   +26.0     17.21 | 0 of 22 lost frames counted in, 1 resync, 0 unlock
+test-avlock: all passed
+--- seed 3
+  hold-300ms     wire        3600    -93.6 |             0.089    0.069   -0.067 |      23   +26.0     17.82 | 4 of 4 lost frames counted in
+  hold-300ms     callback    3600    -93.6 |             8.948    4.637   -5.628 |      23   +24.9    949.88 | 4 of 4 lost frames counted in
+  hold-450ms     wire        3600   -117.0 |             0.091    0.079   -0.076 |      23   +32.5      7.47 | 10 of 10 lost frames counted in
+  hold-1s        wire        3600    -93.6 |             0.164    0.114   +0.133 |      23   +26.0     16.72 | 0 of 22 lost frames counted in, 1 resync, 0 unlock
+test-avlock: all passed
+
+=== the same rows with the avlock before (f1062a4), seed 0
+  hold-300ms     wire        3600    -93.6 |           165.090  139.322 -160.076 |      23   -19.2   6036.92 | 0 of 4 lost frames counted in, 0 resync, 1 unlock
+  FAIL tests\test-avlock.c:743: r.err_max_ms < sc->lim_ms
+  FAIL tests\test-avlock.c:744: r.step_ppm < sc->lim_step_ppm
+  FAIL tests\test-avlock.c:746: r.vlost == r.vlost_true
+  (hold-600ms was replaced by hold-450ms and hold-1s afterwards)
+
+=== tests/test-audio-lock, stops of the audio stream filled in 200 ms late
+  hole  100 ms, filled 200 ms later, video on time   : worst 0.03 ms off afterwards, ratio moved by up to 8 ppm, state 2, resyncs 0
+  hole  300 ms, filled 200 ms later, video on time   : worst 0.02 ms off afterwards, ratio moved by up to 6 ppm, state 2, resyncs 0
+  hole  600 ms, filled 200 ms later, video on time   : worst 0.02 ms off afterwards, ratio moved by up to 5 ppm, state 2, resyncs 0
+  hole  300 ms, filled 200 ms later, video late      : worst 0.02 ms off afterwards, ratio moved by up to 6 ppm, state 2, resyncs 0
+  hole  300 ms, filled 200 ms later, video lost (seq): worst 0.02 ms off afterwards, ratio moved by up to 6 ppm, state 2, resyncs 0
+  hole  450 ms, filled 200 ms later, video lost (seq): worst 0.03 ms off afterwards, ratio moved by up to 11 ppm, state 2, resyncs 0
+test-audio-lock: all passed

@@ -80,8 +80,10 @@ master as of 2026-12-08; worth sending upstream.
   them, and the DirectShow pins place their first sample with them (2026-12-27, see 7);
   after that the sample times stay seq x frame period and sample count.
 - Audio (`audio.c`): interface 2, altsetting with 0x84, ADC init, 8 × 8 iso transfers
-  (16 were tried 2026-12-27 and made the stick deliver left and right swapped until it
-  was unplugged), ~1 s ring, delivery thread. **The stream stops on the bus when no
+  (16 were tried 2026-12-27: no gain; the stick swapped left and right with them, and
+  later with 8 too, a state it keeps until unplugged, see
+  [AV-LOCK.md](AV-LOCK.md#27-december-where-the-audio-went)), ~1 s ring, delivery
+  thread. **The stream stops on the bus when no
   transfer is queued** (the event thread held up for longer than the 64 ms in
   flight), and that audio is gone with no packet flagged; transfers queued after a stop,
   and the whole first round of a stream, start 5.3 ms apart with a short first packet

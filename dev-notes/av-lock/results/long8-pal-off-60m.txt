@@ -1,0 +1,52 @@
+run long8-pal-off-60m: standard pal, lock off, path dshow, 3600 s, 2026-12-28 02:52
+capture exit code 0; audio.nut 234586663 bytes; reduce exit 0
+channels: SWAPPED by the capture (beep on the right, 1800 beeps there, 0 on the left); swapped back for the analysis
+video: 90001 frames, first pts 0.000000 s, span 3600.040 s, period 40.0000 ms
+  frames missing (pts gaps): 0 in 0 places; steps off the period by > 5 us: 0; largest 0.0 us
+  luma of the measured box: median 16.5, max 235.4
+  flashes: 1800, every 50 frames (0 intervals differ)
+  luma around a flash (frame before, flash, 2 after): 17, 235, 17, 17
+audio: 360001 packets of 480 samples, first pts 0.006500 s, 172800000 samples decoded = 3600.000 s (last packet starts at sample 172800000)
+  timestamp gaps between packets: 0
+  audio start - video start: +6.50 ms
+  left: dc -1.17 peak 9275.8 threshold 2319.0 frames 172800000
+  beeps: 1800, interval 95997.785 samples mean (min 95997, max 95998); peak 9250
+  beep start by centroid minus by threshold: -0.046 ms mean, spread 0.023 ms
+audio - video at the flashes (1800 events):
+  first +0.194 ms, last -82.721 ms, min -82.767, max +0.239
+  fitted drift -83.08 ms/hour = -23.08 ppm
+  after the first 60 s: mean -42.011 ms, min -82.767, max -1.115, peak to peak 81.651 ms
+tone (997 Hz, right channel, 35998 blocks of 0.1 s):
+  amplitude median 4455 (min 4452, max 4458) of 32768
+  audio clock against the source: -23.077 ppm over the capture (-83.08 ms/hour), end - start -83.046 ms
+  after the first 60 s: -23.075 ppm, peak to peak 81.6923 ms, rms about the line 67.3 us
+  largest step between blocks: 2.3 us at 1537.7 s (one sample = 20.8 us)
+  tone against everything else, per block: median 53.2 dB, worst 50.7 dB; 0 blocks more than 6 dB under the median
+  worst blocks: 50.8 dB at 179.1 s, 50.9 dB at 867.1 s, 50.7 dB at 1575.1 s, 50.8 dB at 1685.1 s, 50.9 dB at 3599.0 s
+  blocks with the amplitude off by > 20 %: 0
+  time (s)   audio time error by the tone (ms)   audio - video at the nearest flash (ms)
+         2      -0.0447                          +0.194
+         5      -0.1117                          +0.149
+        10      -0.2236                          +0.015
+        20      -0.4480                          -0.209
+        30      -0.6734                          -0.434
+        45      -1.0128                          -0.751
+        60      -1.3536                          -1.115
+       120      -2.7277                          -2.489
+       300      -6.8884                          -6.650
+       600     -13.8495                          -13.610
+       900     -20.8083                          -20.566
+      1200     -27.7599                          -27.521
+      1800     -41.6580                          -41.418
+      2400     -55.5192                          -55.280
+      3000     -69.1924                          -68.953
+      3600     -83.0459                          -82.767
+  cross-check: drift by flash/beep -23.08 ppm, by the tone -23.08 ppm
+audio span - video span: -40.00 ms
+driver log, lines about the lock, errors and drops:
+  2026-12-28 01:50:13.555 [40648] audio started (48 kHz, 16-bit, stereo, 1920-byte chunks; lock to the video clock: off)
+  2026-12-28 01:50:13.578 [40648] video started (PAL, Composite) in 15 ms: signal locked
+  2026-12-28 02:50:13.973 [40648] audio stopped: bytes=691224648 iso_err=0 overruns=0 odd=0 holes=0 (3.3 ms of silence put in)
+  2026-12-28 02:50:13.990 [40648] video stopped: frames=90008 dropped=0 partial=0 desyncs=0 overflows=0 iso_err=0 urb_err=0
+playout, last line: frame=90034 fps= 25 q=-0.0 size=N/A time=01:00:01.52 bitrate=N/A speed=   1x elapsed=1:00:00.40    
+capture ffmpeg, warnings: 

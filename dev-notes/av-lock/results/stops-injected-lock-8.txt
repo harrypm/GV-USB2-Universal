@@ -1,0 +1,31 @@
+=== 28 Dec 02:55, the library alone (holetest2), 8 audio transfers, RESAMPLE, PAL, pauses put in as listed
+=== avlock with the lost frames counted in (36c72c5)
+holetest resample: frames 2295 (dropped 0, partial 1), audio bytes 17685712, iso_err 0, overruns 0, holes 43, silence put in 1164.29 ms
+lock: mode 1 state 2 ratio +22.2 ppm error +0.023 ms in 4476960 out 4477017 slips 0 resyncs 0
+  chunks 9335 over 93.4 s; audio time - bus time: start +0.01 ms, end +0.02 ms (highest in the first and the last 2 s)
+  pause ms   at s | audio - bus time before / lowest within 1 s / after (ms) | step
+        50   39.9 |     -0.06     -34.89     -0.07                              |  -0.00
+       100   46.0 |     -0.07    -100.07     -0.08                              |  -0.02
+       140   52.1 |     -0.07    -136.63     -0.07                              |  +0.00
+       200   58.2 |     -0.07    -193.45     -0.02                              |  +0.05
+       300   64.5 |     -0.02    -294.68     +0.24                              |  +0.26
+       450   70.8 |     +0.18    -453.02     +0.08                              |  -0.09
+--- channel order per chunk
+  tone on channel 0 at the start, 1 at the end; changes: 1
+    at   64.78 s: channel 0 -> 1
+  pauses: 50 ms at 39.9 s, 100 ms at 46.0 s, 140 ms at 52.1 s, 200 ms at 58.2 s, 300 ms at 64.5 s, 450 ms at 70.8 s
+
+=== the same, avlock before (f1062a4), right after it
+holetest resample: frames 2298 (dropped 0, partial 0), audio bytes 17697936, iso_err 0, overruns 0, holes 44, silence put in 1165.12 ms
+lock: mode 1 state 1 ratio -6000.0 ppm error -363.188 ms in 4480320 out 4470668 slips 0 resyncs 0
+  chunks 9320 over 93.5 s; audio time - bus time: start +0.00 ms, end -191.78 ms (highest in the first and the last 2 s)
+  pause ms   at s | audio - bus time before / lowest within 1 s / after (ms) | step
+        50   39.9 |     -0.06     -45.91     +0.09                              |  +0.15
+       100   46.0 |     +0.09     -93.69     +0.10                              |  +0.01
+       140   52.1 |     +0.10    -132.97     +0.09                              |  -0.01
+       200   58.2 |     +0.09    -189.55     -1.64                              |  -1.73
+       300   64.4 |    -10.71    -332.83    -39.66                              | -28.94
+       450   70.7 |    -48.75    -517.60    -78.56                              | -29.81
+--- channel order per chunk
+  tone on channel 1 at the start, 1 at the end; changes: 0
+  pauses: 50 ms at 39.9 s, 100 ms at 46.0 s, 140 ms at 52.1 s, 200 ms at 58.2 s, 300 ms at 64.4 s, 450 ms at 70.7 s

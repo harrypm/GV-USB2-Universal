@@ -1,12 +1,16 @@
 # Audio locked to the video clock (avlock)
 
-**State: in libgvusb2, off by default, experimental. Measured on a stick on 2026-12-26:
-it holds the two together to 0.3 ms while the stick's audio arrives whole, and it did
-not survive an hour.** In the long captures the stick's audio stream lost data on the
+**State: in libgvusb2, off by default, experimental. On a stick it holds the two
+together to 0.3 ms while the stick's audio arrives whole. The hour-long captures of
+2026-12-26 failed; on 2026-12-28 an hour with it on (PAL, a quiet PC, nothing lost)
+held flash and beep within 0.18 ms peak to peak.** In the long captures of 26 December
+the stick's audio stream lost data on the
 way in, and the lock's answer to that is audible and in one case left the file 620 ms
 out. The cause was found on 2026-12-27 (the audio's USB queue ran dry while the host
-was busy) and is filled in on Windows now; the lock still reacts to such a gap before
-the fill arrives. See [On a stick](#on-a-stick-2026-12-26). The lock
+was busy) and is filled in on Windows now. What still pulled the lock off after such a
+pause was the video frames lost in it; avlock counts them in since 2026-12-28, and with
+pauses of 50 to 450 ms put in on a stick it held within 0.3 ms. See
+[On a stick](#on-a-stick-2026-12-26). The lock
 (`src/libgvusb2/avlock.c`) runs inside
 the library when it is switched on (see
 [Where it is and how to turn it on](#where-it-is-and-how-to-turn-it-on)). The numbers
@@ -30,7 +34,10 @@ a capture card's embedded audio.
 1. **Two time filters.** Each stream gives (count, host time) pairs: frames completed,
    samples received. A delay-locked loop per stream (0.5 Hz) turns the jittery pairs
    into a smooth count-against-time line. An arrival more than 10 ms from where the
-   line expects it is a held-up delivery and is left out.
+   line expects it is a held-up delivery and is left out. Frames that never arrived
+   because the host held the video stream up for longer than its transfers in flight
+   cover (no frame end, so no count) show as arrivals a whole number of frame periods
+   late: three such in a row are counted in as lost frames, up to 0.5 s of them.
 2. **A control loop.** At every audio chunk the two lines give the audio's distance
    from the video. A PI loop (critically damped; fast while acquiring, slow once
    locked) turns that into the conversion ratio, limited to ±0.6 %.
@@ -124,6 +131,10 @@ each (one of four hours, one of five minutes). Errors are counted from 60 s on.
 | PAL, deck, `SLIP` converter | wire | -79.2 ms | 0.10 ms | 0.08 ms | +22.0 ppm | 18 ppm |
 | 5 minutes with tones through the converter | wire | -66.6 ms | 0.98 ms | 0.62 ms | +220.5 ppm | 25 ppm |
 | PAL, deck, 5 % of audio packets 16 samples short (the next carries them) | wire | -79.2 ms | 0.09 ms | 0.06 ms | +22.0 ppm | 18 ppm |
+| Host held up 300 ms: 4 frames lost without `seq` moving (added 2026-12-28; before the lost frames were counted in: 165 ms, 6037 ppm) | wire | -93.6 ms | 0.11 ms | 0.09 ms | +26.0 ppm | 17 ppm |
+| the same | callback | -93.6 ms | 8.93 ms | 4.62 ms | +24.9 ppm | 947 ppm |
+| NTSC, host held up 450 ms: 10 frames lost | wire | -117.0 ms | 0.08 ms | 0.07 ms | +32.5 ppm | 6 ppm |
+| Host held up 1 s: 22 frames lost, more than 0.5 s, taken as a break | wire | -93.6 ms | 0.03 ms after it | 0.01 ms | +26.0 ppm | 19 ppm |
 
 Every scenario reaches the locked state 23 s after the start (one: 36 s). The same runs
 pass with ten other random seeds (`--seed 0` to `9`); the worst figures over those are
@@ -141,8 +152,11 @@ The same table, figure for figure, comes out on Linux x86-64 (gcc 13.3), Linux a
 | Windows x86-64, gcc 16.2 (MSYS2) | the library, the three tests and `gvusb2-capture` built by hand: tests pass, no compiler warnings. The DirectShow sources were syntax-checked only. |
 | Windows, cross-built on Linux (mingw-w64, gcc 13) | `gvusb2-dshow.dll` and `gvusb2-capture.exe` build and link. Not run. |
 
-None of this involves a stick. The DirectShow filter with the lock has not been loaded
-or run.
+Again on 2026-12-28, with the gap filling (`audgap.c`, `test-audgap` added to the
+sanitizer build) and the lost frames counted in (the `hold-*` rows): all four pass. The
+sanitizer build stops at the first report and stopped at none.
+
+None of this involves a stick; for that see [On a stick](#on-a-stick-2026-12-26).
 
 The converter on its own, two tones at -1.9 dBFS, 16-bit in and out: signal to noise
 92.9 to 93.1 dB at ratios of +22, -350 and ±6000 ppm, with tones from 997 Hz to
@@ -284,27 +298,36 @@ tried and made the stick swap left and right (below). Measured with the lock off
 | Pauses of 30 to 500 ms put in | lost up to 147 ms each (8 transfers), kept as a step | within 0.07 ms after each |
 | Cost | | the first 104 ms of audio after a start are not delivered |
 
-**With `RESAMPLE` it is not fixed:** the silence goes in about 0.2 s after the gap, and
-by then the lock has started pulling; after pauses of 200 and 300 ms it was 28 ms out
-each time.
+**With `RESAMPLE`** the lock still went off after the longer pauses (28 ms each after
+200 and 300 ms). Not because the silence goes in about 0.2 s late (the time filter
+leaves those arrivals out), but because of the video frames lost in the same pause: the
+video's queue covers 128 ms, frames lost without a frame end leave no count, and the
+lock pulled the audio after them. Since 2026-12-28 avlock counts them in (see
+[What avlock does](#what-avlock-does)). On the stick, the library alone, pauses of 50,
+100, 140, 200, 300 and 450 ms put in, lock on: within -0.09 to +0.26 ms after each and
+locked at the end; the avlock before, run right after, ended 192 ms out and still
+acquiring. In the model: the `hold-*` rows of `test-avlock` and the stop cases of
+`test-audio-lock`.
 
-**Also seen: 16 transfers in flight make the stick swap left and right.** The levels
-show it happens after the stick's ADC; the old driver then gets the same, and a USB
-reset does not clear it, unplugging does. After an unplug, the build with 16 swapped
-them from the second capture on; the same code with 8 kept the order through 8
-captures, 8 pauses of 30 to 500 ms and 3 more captures. Why a deeper queue does this is
-not known. Details in the dev notes.
+**Also seen: the stick swaps left and right.** The levels show it happens after the
+stick's ADC; the old driver then gets the same, a USB reset does not clear it,
+unplugging does. The stick keeps it from one capture to the next. After an unplug it
+came back after one capture with 16 transfers in flight and after 11 with 8, and once a
+stop of the stream on the bus (a 300 ms pause put in) turned it back in the middle of a
+capture. What sets it, and whether the stick can be reset without unplugging it, is not
+known; the driver cannot see it in the data. Details in the dev notes.
 
 ## Still to do
 
-1. **The lock and a filled gap**: hold the audio back until the gap detector has seen
-   past a stop (about 0.2 s more latency), or make the lock ignore errors that come and
-   go. Stretching for seconds is the wrong answer to missing data either way.
-2. Long captures with the changes, lock off and on, PAL and NTSC, an hour each, with
-   the PC under ordinary load: does `holes` count what is lost, and does the file stay
-   in sync?
-3. Why more than 8 audio transfers in flight make the stick swap left and right (it
-   limits how long a pause the queue can bridge; the gap filling covers the rest).
+1. Long captures with the changes, lock on, NTSC, and with the PC under ordinary load
+   (where the stops happen): does `holes` count what is lost, and does the file stay in
+   sync? Done so far, 2026-12-28, PAL, a quiet PC, an hour each with nothing lost and 0
+   frames missing: lock off -83 ms by the end as the clocks drift; lock on -0.03 to
+   +0.18 ms all through, locked after 23 s and never out of it.
+2. Lost video frames are counted in only up to 0.5 s; longer hold-ups are taken as a
+   break (the offset measured anew, the same audio comes out).
+3. The left/right swap: what sets it in the stick, and whether a register resets it
+   without unplugging (the I2S input and the ADC's GPIO lines did not).
 4. macOS and Linux: whether their first round and their stops behave the same (the
    changes are Windows only until measured). The time stamps' own jitter (`stamp-dump`,
    built and not run).

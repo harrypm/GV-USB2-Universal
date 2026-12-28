@@ -179,8 +179,8 @@ file's audio that much early. With the bus-time anchoring of 9465064, 8 starts
 - The first round of audio transfers is not used: the audio starts with the second,
   104 ms after the audio start (208 ms with 16 in flight).
 - 16 audio transfers in flight (128 ms, as the video) instead of 8, at first. Taken
-  back the same evening: 16 make the stick swap left and right (see "After
-  unplugging").
+  back the same evening (see "After unplugging"; the reason given there did not hold,
+  see 2026-12-28).
 - `audgap.c`: a stop is found from the callback times (every callback of a window of
   24 at least 4 ms later than the row of transfers allows) and filled with silence; a
   transfer that comes back more than 32 bytes short is made up at once. Counted in
@@ -208,6 +208,7 @@ With 16 transfers in flight (for 8, see "After unplugging"):
   the lock has started pulling by then, and after pauses of 200 and 300 ms it was 28 ms
   out each time and still acquiring at the end. Either the delivery waits until the
   detector has seen past a stop, or the lock does not chase errors that come and go.
+  (Neither: it was the video frames lost in the pauses, fixed 2026-12-28, see there.)
 - `hole_frames` shows 4 to 6 ms on every capture: that is the stop of the capture, when
   stopping the video holds the audio transfers up (callbacks 26 ms apart) and they come
   back short (`results/padding-at-the-stop.txt`). It is in no file.
@@ -241,9 +242,9 @@ timing is not affected).
 - **Unplugged again, the same code built with 8 transfers in flight** (only the macro
   differs): 8 DirectShow captures (`results/q8-*.txt`), then 8 pauses of 30 to 500 ms
   put in (`results/stops-injected-fix-8.txt`), then a capture: the right order in all of
-  them. So the stops do not cause it; the deeper queue does. The swap that evening first
-  showed after runs with 16 and with 32 in flight. Why a deeper queue makes the stick
-  pair its samples the other way is not known.
+  them. So it looked as if the stops do not cause it and the deeper queue does (it did
+  not hold: the swap came with 8 too, and a stop once changed it, see 2026-12-28). The
+  swap that evening first showed after runs with 16 and with 32 in flight.
 - With 8 in flight: start offset -0.80 to +1.34 ms over the 8 captures, the audio
   beginning 24 to 38 ms after the picture on a quick start; pauses of 30 to 500 ms
   within -0.07 to +0.03 ms afterwards (the stops are filled: 59 holes, 1434 ms of
@@ -251,6 +252,68 @@ timing is not affected).
 - The default is 8 again (`internal.h`, with the reason). Final build, three captures
   (`results/final8-*.txt`): the right order, -0.11 to +0.36 ms, no frame missing, drift
   -22.39 to -22.53 ppm.
+
+## 2026-12-28: an hour, the lock against lost frames, the swap again
+
+### An hour, lock off (01:50 to 02:50)
+
+Installed build 82e398b (8 transfers), PAL, DirectShow, 3600 s
+(`results/long8-pal-off-60m.txt`): 90 001 frames, none missing; 3600.000 s of audio with
+no gap in its time stamps, `holes=0` (3.3 ms of silence at the stop, as always); the
+tone shows no step (largest 2.3 us between 0.1 s blocks) and a steady -23.08 ppm
+(-83.1 ms by the end); flash to beep +0.19 ms at the start. The PC was quiet (night;
+builds and editing in between). The first hour on this PC with nothing lost.
+
+**The channels were swapped from the start**, although the capture before (22:16,
+`final8-03`) had them right and nothing used the stick in between (driver log). So 8
+transfers do not keep the order either.
+
+### The lock against a stop: it was the lost video frames
+
+- Model first (`tests/test-audio-lock.c`, new cases): a stop of the audio stream,
+  filled in 200 ms late as `audio.c` does, with the video on time or delivered late:
+  the lock stays within 0.03 ms. With the video frames of the stop lost and `seq` not
+  moving for them: 172 ms off, ratio swinging by 6000 ppm. So the late fill was not
+  the trouble; the frames lost while the host was held up were. The video's queue
+  covers 128 ms; the earlier stick runs show the loss: 1951 frames over 79.5 s where
+  1987 were due, with `dropped 0, partial 0`.
+- avlock now counts them in (36c72c5): the frames after such a hold-up arrive a whole
+  number of frame periods late for their `seq`; three in a row the same = that many
+  lost, up to 0.5 s of them; more is still taken as a break (resync).
+- Simulation (`results/test-avlock-hold.txt`): host held up 300 ms (4 frames lost):
+  before 165 ms worst and ratio steps of 6000 ppm; now 0.09 to 0.11 ms with wire stamps
+  (4 seeds). 450 ms, NTSC (10 frames): 0.08 to 0.10 ms. 1 s: a resync, as before.
+- On the stick (`results/stops-injected-lock-8.txt`), the library alone, 8 transfers,
+  `RESAMPLE`, pauses of 50, 100, 140, 200, 300, 450 ms: audio against bus time within
+  -0.09 to +0.26 ms after each; locked at the end, +0.02 ms, no resync. The avlock
+  before, run right after with the same pauses: -192 ms at the end, still acquiring at
+  -6000 ppm.
+
+### The swap again
+
+The first of those two runs started swapped (as the hour run had left it), and the
+300 ms pause turned the order back in the middle of the capture (64.8 s). The next run,
+a new process, started in the right order and kept it. So a stop of the stream on the
+bus can change the pairing, and the stick keeps the result from one capture to the
+next. It is rare that way: 24 stops of 100 to 1000 ms in the swapped state changed
+nothing, nor did 8 of 30 to 500 ms in the right one. After an unplug it came back after
+one capture with 16 in flight (7 of 7 then swapped) and after 11 with 8. Open: whether
+the stop at the end of a capture is where it mostly happens, and whether a register
+resets the pairing (turning the I2S input off and on and the ADC's GPIO lines did not).
+The driver still cannot see it in the data.
+
+### An hour, lock on (02:59 to 03:59)
+
+Installed: 36c72c5 (8 transfers, the lost frames counted in; dll 8F47E082A41DDD16...),
+`RESAMPLE`, PAL, DirectShow, 3600 s (`results/long8-pal-resample-60m.txt`): locked 23 s
+after the start and never out of it (no resync, ratio +19.7 to +21.1 ppm in the
+5-minute log lines); flash to beep -0.027 to +0.181 ms over the hour (+0.151 at the
+start, +0.083 at the end); by the tone -0.005 ppm against the source, rms 40 us about
+the line, largest step 2.2 us. 90 001 frames, none missing; no gap in the audio time
+stamps; `holes=0`; channels in the right order. Nothing was lost in this hour, so the
+counting in of lost frames did not come into it; that is shown by the pauses put in
+above. The 26 December hour (`results/long-pal-resample-60m.txt`) ended 375 ms out
+after losses.
 
 ## Files in `results/`
 

@@ -1679,3 +1679,29 @@ link Vrecord QT6. as it's first party supported capture app"
 - Push of `av-lock` to the local Forgejo (`local`) failed: the server answered ping and
   SSH, but its Forgejo port did not (twice, 20 s apart). Committed locally, 4 commits
   ahead of `local/av-lock` (9465064). Nothing to GitHub.
+
+### Follow-up - "1/2" (2026-12-28)
+
+Taken as: do both next steps (push when Forgejo is back; then CI, the lock against a
+filled gap, an hour-long run).
+
+- Forgejo was back: `av-lock` pushed (f1062a4). CI-only commit rebuilt on top with
+  `audgap` and `test-audgap` in the workflow: run on the local runners passed.
+- Hour, lock off, installed 82e398b, PAL: nothing lost (`holes=0`, 0 frames missing),
+  -23.08 ppm, -83 ms by the end. Channels swapped from the start, although the capture
+  before had them right: 8 transfers do not prevent the swap.
+- The lock: a model case (test-audio-lock) showed a late fill is harmless and video
+  frames lost in the same pause (no frame end, `seq` does not move) pull the lock off.
+  avlock now counts them in (three arrivals in a row a whole number of periods late, up
+  to 0.5 s). test-avlock: hold-up rows (300 ms: 165 ms worst before, 0.11 ms now).
+  On the stick, pauses of 50 to 450 ms put in, lock on: within 0.26 ms, locked at the
+  end; the previous avlock ended 192 ms out. Commit 36c72c5; CI on the four runners
+  passed (Linux x86-64 with sanitizers, arm64, macOS Intel, Windows cross).
+- During that test a 300 ms pause turned the swapped channels back mid-capture, and the
+  next capture kept the order: the swap is a stick state a stop can change. Docs and
+  the `internal.h` comment corrected (they blamed 16 transfers).
+- Built and installed 36c72c5 (`L:\gvusb2-build\build`, ctest 4/4; dll 8F47E082A41DDD16...,
+  exe DF8F48D4BC37789F...). Hour, lock on, PAL: locked after 23 s and throughout,
+  flash to beep -0.03 to +0.18 ms, 0 frames missing, nothing lost.
+- Docs: AV-LOCK.md (state, time filter, the stop paragraph, table rows, CI note, still
+  to do), WINDOWS-DRIVER.md 3, README roadmap, dev-notes 2026-12-28 section and results.
