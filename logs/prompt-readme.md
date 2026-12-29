@@ -1840,3 +1840,28 @@ filled gap, an hour-long run).
   tarball keeps `setup-linux.sh` executable.
 - CI on the local runners (release commit + the CI-only workflow): linux-x86_64,
   windows-cross and macos-intel passed; linux-arm64 was still queued at release time.
+
+## 2026-12-29: VBI frame mode merged onto the current code, docs
+
+- Input: "I see no VBI in Vrecord so lets get that working here locally for me to visually
+  see"; then "Scopes view in panel mode does not have IMX heights, add new examples to the
+  readme" (two Vrecord screenshots); "add this to the docs also" (a 15 s PAL recording);
+  "scopes panel looks good, commit and push".
+- Vrecord 1.3.0 offers the GV-USB2 VBI sizes; the released driver did not have them. The
+  VBI branch was on the history before the rewrite and on code without the audio lock:
+  its code commit was cherry-picked onto master. Conflicts in CMakeLists.txt, Makefile and
+  `gvusb2-capture.c` were resolved keeping both sides; `--vbi` got its own option code
+  (17; 16 is `--audio-lock`); the two new files got SPDX GPL-3.0-or-later; the probe's
+  lines-per-field tolerance became 2 lines (it estimated 302.8 against 304 in PAL while
+  the frame's bottom rows matched the plain frame's and VITC read on every frame).
+- Windows build (MSYS2 UCRT64): no warnings, ctest 5/5 (assembler, avlock, audio-lock,
+  audgap, vbi). Installed on the test PC (NTSC source): plain DirectShow capture with the
+  audio lock locked; DirectShow 720x512 with audio: VBI mode on, 299 frames with 299
+  distinct VITC timecodes; `gvusb2-capture --vbi --mkv`: 0 dropped. Seen in Vrecord: the
+  VBI strip above the picture in PAL (720x608) and NTSC (720x512).
+- Docs: README "VBI lines" (what it delivers, per system, tested / not tested; two
+  Vrecord pictures cropped to the input preview; the PAL recording
+  `docs/images/vrecord-gv-usb2-vbi-pal.mp4`, 720x608 H.264 + AAC, readvitc reads a
+  timecode from each of its 371 frames), Known limits, Roadmap; CHANGELOG Unreleased
+  (1.1.0).
+- Vrecord (separate repository): its scopes now read the VBI rows the preview shows.
