@@ -1826,3 +1826,17 @@ filled gap, an hour-long run).
   from the extracted folder, update), CHANGELOG.md, docs/releases/v1.0.0.md (release
   notes with the setup per system).
 - Check build: ctest 4/4; the zip from the dry run holds the expected 7 files.
+- Released: commit `Release 1.0.0`, annotated tag `v1.0.0`, pushed to Forgejo and
+  GitHub; GitHub release "GV-USB2-Universal 1.0.0" with
+  `GV-USB2-Universal-1.0.0-windows-x64.zip` (sha256 b87b8209...),
+  `libusb-1.0.30.tar.bz2` (fea36f34..., the tarball `build-libusb.sh` checks) and
+  `SHA256SUMS.txt`; notes from docs/releases/v1.0.0.md. No GitHub Actions run (no
+  workflows).
+- The zip was built from a clean export of the release commit (fresh patched libusb,
+  Release, ctest 4/4) and tested on the stick: extracted, marked as downloaded, installed
+  with Windows PowerShell 5.1 from its own folder (files identical, mark removed,
+  `-Check` ok), 30 s DirectShow capture in NTSC with the audio lock locked after 20 s.
+  The files downloaded from the release afterwards are byte-identical; the source
+  tarball keeps `setup-linux.sh` executable.
+- CI on the local runners (release commit + the CI-only workflow): linux-x86_64,
+  windows-cross and macos-intel passed; linux-arm64 was still queued at release time.
