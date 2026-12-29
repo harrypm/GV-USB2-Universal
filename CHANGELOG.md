@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased (1.1.0)
+
+### VBI lines
+
+- VBI frame mode: 720x608 (PAL) and 720x512 (NTSC), the 16 VBI lines of each field as 32
+  rows above the picture (the D-10 / IMX rasters). See [VBI lines](README.md#vbi-lines).
+- Windows: the DirectShow device lists the two sizes after the normal ones (UYVY and
+  YUY2), so a program that does not ask for a size still gets the picture.
+- `gvusb2-capture --vbi` (raw or `--mkv`; Matroska display aspect 24:19 PAL, 5:4 NTSC).
+- Linux kernel driver and macOS camera extension: the same frames (not yet tested on a
+  stick).
+- `gvusb2-vbi-probe` checks the mode on a stick; `tests/test-vbi.c` without one.
+- Tested on Windows in PAL and NTSC: VITC read from every frame, WSS on line 23 (PAL).
+
 ## 1.0.0 - 2026-12-29
 
 First release. Drivers for the I-O DATA GV-USB2 (USB `04bb:0532`) on Linux, Windows and
