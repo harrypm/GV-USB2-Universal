@@ -13,12 +13,18 @@ namespace gv {
 static const DWORD FOURCC_UYVY = MAKEFOURCC('U', 'Y', 'V', 'Y');
 static const DWORD FOURCC_YUY2 = MAKEFOURCC('Y', 'U', 'Y', '2');
 
-// order matters: GetStreamCaps index; ffmpeg takes the first VIH2 match
+// order matters: GetStreamCaps index; ffmpeg takes the first VIH2 match.
+// The VBI frames come after every plain type: an application that asks
+// for a pixel format and no size must get the picture, not the VBI frame.
 static const VideoMode kModes[] = {
-    {GVUSB2_PAL, false, true},  {GVUSB2_NTSC, false, true},
-    {GVUSB2_PAL, true, true},   {GVUSB2_NTSC, true, true},
-    {GVUSB2_PAL, false, false}, {GVUSB2_NTSC, false, false},
-    {GVUSB2_PAL, true, false},  {GVUSB2_NTSC, true, false},
+    {GVUSB2_PAL, false, true},         {GVUSB2_NTSC, false, true},
+    {GVUSB2_PAL, true, true},          {GVUSB2_NTSC, true, true},
+    {GVUSB2_PAL, false, false},        {GVUSB2_NTSC, false, false},
+    {GVUSB2_PAL, true, false},         {GVUSB2_NTSC, true, false},
+    {GVUSB2_PAL, false, true, true},   {GVUSB2_NTSC, false, true, true},
+    {GVUSB2_PAL, true, true, true},    {GVUSB2_NTSC, true, true, true},
+    {GVUSB2_PAL, false, false, true},  {GVUSB2_NTSC, false, false, true},
+    {GVUSB2_PAL, true, false, true},   {GVUSB2_NTSC, true, false, true},
 };
 
 int videoModeCount()
@@ -44,9 +50,35 @@ const char *stdName(gvusb2_standard std)
     return std == GVUSB2_NTSC ? "NTSC" : "PAL";
 }
 
-int videoHeight(gvusb2_standard std)
+int videoHeight(gvusb2_standard std, bool vbi)
 {
-    return std == GVUSB2_NTSC ? 480 : 576;
+    return (std == GVUSB2_NTSC ? 480 : 576) + (vbi ? GVUSB2_VBI_ROWS : 0);
+}
+
+// bits per second of the raw frames (16 bits a pixel)
+static unsigned long long videoBitrate(const VideoMode &m)
+{
+    const unsigned long long px = 720ull * (unsigned long long)videoHeight(m.std, m.vbi) * 16ull;
+    return m.std == GVUSB2_NTSC ? px * 30000ull / 1001ull : px * 25ull;
+}
+
+/*
+ * Picture aspect of the whole frame. The pixels keep their shape (PAL
+ * 16:15, NTSC 8:9), so the VBI rows make the frame taller: PAL 720x608 is
+ * 720*16/15 : 608 = 768:608 = 24:19, NTSC 720x512 is 640:512 = 5:4.
+ */
+static void pictureAspect(const VideoMode &m, DWORD *x, DWORD *y)
+{
+    if (!m.vbi) {
+        *x = 4;
+        *y = 3;
+    } else if (m.std == GVUSB2_NTSC) {
+        *x = 5;
+        *y = 4;
+    } else {
+        *x = 24;
+        *y = 19;
+    }
 }
 
 REFERENCE_TIME videoPeriod(gvusb2_standard std)
@@ -88,7 +120,7 @@ static DWORD colourFlags(gvusb2_standard std)
 
 static void fillBih(const VideoMode &m, BITMAPINFOHEADER *b)
 {
-    const int h = videoHeight(m.std);
+    const int h = videoHeight(m.std, m.vbi);
 
     ZeroMemory(b, sizeof(*b));
     b->biSize = sizeof(BITMAPINFOHEADER);
@@ -102,10 +134,8 @@ static void fillBih(const VideoMode &m, BITMAPINFOHEADER *b)
 
 HRESULT fillVideoType(const VideoMode &m, AM_MEDIA_TYPE *mt)
 {
-    const int h = videoHeight(m.std);
-    const DWORD bitrate = m.std == GVUSB2_NTSC
-                              ? (DWORD)((720ull * 480 * 16 * 30000) / 1001)
-                              : (DWORD)(720ull * 576 * 16 * 25);
+    const int h = videoHeight(m.std, m.vbi);
+    const DWORD bitrate = (DWORD)videoBitrate(m);
 
     ZeroMemory(mt, sizeof(*mt));
     mt->majortype = MEDIATYPE_Video;
@@ -124,8 +154,7 @@ HRESULT fillVideoType(const VideoMode &m, AM_MEDIA_TYPE *mt)
         v->dwInterlaceFlags = AMINTERLACE_IsInterlaced | AMINTERLACE_Field1First |
                               AMINTERLACE_FieldPatBothRegular |
                               AMINTERLACE_DisplayModeBobOrWeave;
-        v->dwPictAspectRatioX = 4;
-        v->dwPictAspectRatioY = 3;
+        pictureAspect(m, &v->dwPictAspectRatioX, &v->dwPictAspectRatioY);
         v->dwControlFlags = colourFlags(m.std);
         fillBih(m, &v->bmiHeader);
         mt->formattype = FORMAT_VideoInfo2;
@@ -148,9 +177,8 @@ HRESULT fillVideoType(const VideoMode &m, AM_MEDIA_TYPE *mt)
 
 void fillVideoCaps(const VideoMode &m, VIDEO_STREAM_CONFIG_CAPS *c)
 {
-    const int h = videoHeight(m.std);
-    const LONG bps = m.std == GVUSB2_NTSC ? (LONG)((720ll * 480 * 16 * 30000) / 1001)
-                                          : (LONG)(720l * 576 * 16 * 25);
+    const int h = videoHeight(m.std, m.vbi);
+    const LONG bps = (LONG)videoBitrate(m);
 
     ZeroMemory(c, sizeof(*c));
     c->guid = m.vih2 ? FORMAT_VideoInfo2 : FORMAT_VideoInfo;
@@ -203,6 +231,8 @@ bool matchVideoType(const AM_MEDIA_TYPE *mt, VideoMode *out)
     switch (std::abs(b->biHeight)) {
     case 576: m.std = GVUSB2_PAL; break;
     case 480: m.std = GVUSB2_NTSC; break;
+    case 576 + GVUSB2_VBI_ROWS: m.std = GVUSB2_PAL; m.vbi = true; break;    // 608
+    case 480 + GVUSB2_VBI_ROWS: m.std = GVUSB2_NTSC; m.vbi = true; break;   // 512
     default: return false;
     }
     if (period) {   // 0 = unspecified
@@ -287,7 +317,7 @@ bool partialMatch(const AM_MEDIA_TYPE *ours, const AM_MEDIA_TYPE *want)
             if (ours->majortype == MEDIATYPE_Video) {
                 VideoMode a, b;
                 return matchVideoType(ours, &a) && matchVideoType(want, &b) &&
-                       a.std == b.std && a.yuy2 == b.yuy2;
+                       a.std == b.std && a.yuy2 == b.yuy2 && a.vbi == b.vbi;
             }
             return matchAudioType(want);
         }

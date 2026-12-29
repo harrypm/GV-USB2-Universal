@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The camera's video stream: two formats (PAL first, then NTSC; see
-// GVVideoMode), the active one chosen by the client, and the custom
-// properties of GVProperty. The work is the device source's (GVDeviceSource).
+// The camera's video stream: four formats (PAL, NTSC, then their VBI frames
+// 720x608 and 720x512; see GVVideoMode), the active one chosen by the client,
+// and the custom properties of GVProperty. The work is the device source's
+// (GVDeviceSource).
 import CoreMediaIO
 import Foundation
 
@@ -32,14 +33,16 @@ final class GVStreamSource: NSObject, CMIOExtensionStreamSource {
         modes[lock.withLock { active }]
     }
 
-    /// Offer the mode of the source just detected, when no client is streaming.
+    /// Offer the mode of the source just detected, when no client is streaming
+    /// (in the frame mode chosen last: a VBI frame stays a VBI frame).
     func preferStandard(_ standard: GVStandard) {
-        guard let idx = modes.firstIndex(of: GVVideoMode(standard: standard)) else { return }
-        let changed: Bool = lock.withLock {
-            defer { active = idx }
-            return active != idx
+        let changedTo: Int? = lock.withLock {
+            let want = GVVideoMode(standard: standard, vbi: modes[active].vbi)
+            guard let idx = modes.firstIndex(of: want), idx != active else { return nil }
+            active = idx
+            return idx
         }
-        if changed {
+        if let idx = changedTo {
             stream.notifyPropertiesChanged([.streamActiveFormatIndex: CMIOExtensionPropertyState<AnyObject>(value: idx as NSNumber)])
         }
     }

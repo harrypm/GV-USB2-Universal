@@ -59,6 +59,13 @@ final class GVDevice {
         if r != GVUSB2_OK { throw fail("set standard", r) }
     }
 
+    /// The VBI frame mode (gvusb2_set_vbi): 720x608 / 720x512 frames with the
+    /// raw VBI lines in the top 32 rows. Before setup, setup applies it.
+    func setVBI(_ on: Bool) throws {
+        let r = gvusb2_set_vbi(ctx, on ? 1 : 0)
+        if r != GVUSB2_OK { throw fail("VBI frame mode", r) }
+    }
+
     func setInput(_ input: GVInput) throws {
         let r = gvusb2_set_input(ctx, Self.cInput(input))
         if r != GVUSB2_OK { throw fail("set input", r) }

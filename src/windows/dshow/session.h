@@ -38,7 +38,9 @@ public:
     // streams, the streaming standard.
     bool detect(gvusb2_input input, int timeout_ms, gvusb2_standard *out);
 
-    int startVideo(gvusb2_standard std, gvusb2_input input, gvusb2_frame_ex_cb cb,
+    // vbi: the VBI frame (720x608 / 720x512, gvusb2_set_vbi) instead of
+    // the picture alone; the setting stays with the device until changed
+    int startVideo(gvusb2_standard std, bool vbi, gvusb2_input input, gvusb2_frame_ex_cb cb,
                    void *user, std::string *err);
     void stopVideo();
     // The audio is locked to the video clock as the setting AudioLock
@@ -69,6 +71,7 @@ private:
     gvusb2_ctx *ctx_ = nullptr;
     gvusb2_standard std_ = GVUSB2_PAL;
     gvusb2_input input_ = GVUSB2_COMPOSITE;
+    bool vbi_ = false;   // the VBI frame mode set on the device
     bool video_ = false;
     bool audio_ = false;
 };

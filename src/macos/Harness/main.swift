@@ -10,7 +10,8 @@
 // the source's format; properties read back; streaming at the format's rate;
 // a live brightness change shows in the picture; a PAL -> NTSC format change
 // while streaming restarts at 720x480 (with the mismatch warning on a PAL
-// source); an input switch reaches the decoder; stop releases the stick.
+// source); the VBI frame format restarts at 720x608 / 720x512 and back; an
+// input switch reaches the decoder; stop releases the stick.
 //
 // Best with a PAL source on composite and nothing on S-Video (the checks that
 // need a signal say so when there is none). Exit status 0 when all passed.
@@ -121,7 +122,7 @@ if sourceIsPAL || sourceIsNTSC {
 do {
     let all = streamSource.availableProperties
     let props = try streamSource.streamProperties(forProperties: all)
-    check(streamSource.formats.count == 2, "two formats offered")
+    check(streamSource.formats.count == 4, "four formats offered (PAL, NTSC, their VBI frames)")
     check(props.activeFormatIndex != nil && props.frameDuration == streamSource.activeMode.frameDuration,
           "active format index and frame duration readable")
     let input = props.propertiesDictionary[CMIOExtensionProperty(rawValue: GVProperty.input.extensionKey)]?.value as? String
@@ -189,6 +190,26 @@ if sourceIsPAL || sourceIsNTSC {
 }
 try? setFormat(otherIndex == 1 ? 0 : 1)
 check(wait(6) { seen.take().size.height == Int32(GVVideoMode.all[otherIndex == 1 ? 0 : 1].height) }, "back to the first format")
+
+// 6b. the VBI frame of the same standard while streaming, and back
+let pictureIndex = otherIndex == 1 ? 0 : 1
+let vbiMode = GVVideoMode(standard: GVVideoMode.all[pictureIndex].standard, vbi: true)
+if let vbiIndex = GVVideoMode.all.firstIndex(of: vbiMode) {
+    try? setFormat(vbiIndex)
+    check(wait(6) { seen.take().size.height == Int32(vbiMode.height) }, "restarted as \(vbiMode.name)")
+    run(1.0)
+    _ = seen.take()
+    run(2.0)
+    s = seen.take()
+    let vbiFps = 1 / (lockedSource.map { GVVideoMode(standard: $0) } ?? vbiMode).frameDuration.seconds
+    check(Double(s.frames) >= 0.9 * 2 * vbiFps,
+          "\(s.frames) frames in 2 s as \(vbiMode.name) (\(String(format: "%.2f", vbiFps)) fps expected)")
+    try? setFormat(pictureIndex)
+    check(wait(6) { seen.take().size.height == Int32(GVVideoMode.all[pictureIndex].height) },
+          "back to \(GVVideoMode.all[pictureIndex].name)")
+} else {
+    check(false, "no VBI format for \(vbiMode.standard.name)")
+}
 
 // 7. input switch while streaming
 try? setCustom(.input, "svideo")

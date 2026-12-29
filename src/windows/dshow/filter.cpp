@@ -230,7 +230,7 @@ long CapturePin::sampleBytes() const
 {
     if (filter_->kind() == Kind::Audio)
         return (long)kAudioChunk;
-    return 720L * videoHeight(mode_.std) * 2L;
+    return 720L * videoHeight(mode_.std, mode_.vbi) * 2L;
 }
 
 std::vector<AM_MEDIA_TYPE> CapturePin::offeredTypes()
@@ -248,14 +248,17 @@ std::vector<AM_MEDIA_TYPE> CapturePin::offeredTypes()
             v.push_back(mt);
         return v;
     }
-    // no format chosen: the last detected standard first. Never touches
-    // the device: ffmpeg -list_devices enumerates every device's types.
+    // no format chosen: the last detected standard first, the VBI frames
+    // after every plain type (a receiver taking the first type it likes
+    // gets the picture). Never touches the device: ffmpeg -list_devices
+    // enumerates every device's types.
     const gvusb2_standard def =
         readSetting(L"LastStandard", GVUSB2_PAL) == GVUSB2_NTSC ? GVUSB2_NTSC : GVUSB2_PAL;
-    for (int pass = 0; pass < 2; pass++) {
+    for (int pass = 0; pass < 4; pass++) {
+        const bool vbi = pass >= 2, wantDef = (pass % 2) == 0;
         for (int i = 0; i < videoModeCount(); i++) {
             const VideoMode m = videoModeAt(i);
-            if ((m.std == def) != (pass == 0))
+            if (m.vbi != vbi || (m.std == def) != wantDef)
                 continue;
             if (SUCCEEDED(fillVideoType(m, &mt)))
                 v.push_back(mt);
@@ -331,8 +334,9 @@ HRESULT CapturePin::tryConnect(IPin *recv, const AM_MEDIA_TYPE *mt)
     input_ = mip;
     copyMediaType(&mt_, mt);
     if (filter_->kind() == Kind::Video)
-        log("video pin connected: %s 720x%d %s %s", stdName(mode_.std), videoHeight(mode_.std),
-            mode_.yuy2 ? "YUY2" : "UYVY", mode_.vih2 ? "VIH2" : "VIH");
+        log("video pin connected: %s 720x%d %s %s%s", stdName(mode_.std),
+            videoHeight(mode_.std, mode_.vbi), mode_.yuy2 ? "YUY2" : "UYVY",
+            mode_.vih2 ? "VIH2" : "VIH", mode_.vbi ? " (VBI frame: 32 VBI rows on top)" : "");
     else
         log("audio pin connected: PCM 48000 Hz 16-bit stereo");
     return S_OK;
@@ -347,9 +351,12 @@ HRESULT CapturePin::decideAllocator(IMemInputPin *mip, const AM_MEDIA_TYPE *mt)
     want.cBuffers = filter_->kind() == Kind::Video ? kVideoBuffers : kAudioBuffers;
     if (req.cBuffers > want.cBuffers)
         want.cBuffers = req.cBuffers;
-    // video: room for the larger standard (PAL), so a running capture can
-    // switch between PAL and NTSC without new buffers (switchStandardLive)
-    want.cbBuffer = filter_->kind() == Kind::Video ? 720L * videoHeight(GVUSB2_PAL) * 2L : sampleBytes();
+    // video: room for the larger standard (PAL) in the connected frame
+    // mode (plain or VBI), so a running capture can switch between PAL and
+    // NTSC without new buffers (switchStandardLive). tryConnect set mode_.
+    want.cbBuffer = filter_->kind() == Kind::Video
+                        ? 720L * videoHeight(GVUSB2_PAL, mode_.vbi) * 2L
+                        : sampleBytes();
     if (req.cbBuffer > want.cbBuffer)
         want.cbBuffer = req.cbBuffer;
     want.cbAlign = req.cbAlign > 1 ? req.cbAlign : 1;
@@ -476,7 +483,11 @@ STDMETHODIMP CapturePin::QueryAccept(const AM_MEDIA_TYPE *pmt)
     VideoMode m;
     if (!matchVideoType(pmt, &m))
         return S_FALSE;
-    if (formatSet_ && (m.std != setMode_.std || m.yuy2 != setMode_.yuy2))
+    if (formatSet_ && (m.std != setMode_.std || m.yuy2 != setMode_.yuy2 ||
+                       m.vbi != setMode_.vbi))
+        return S_FALSE;
+    // the frame mode (picture or VBI frame) never changes while connected
+    if (peer_ && m.vbi != mode_.vbi)
         return S_FALSE;
     return S_OK;
 }
@@ -512,14 +523,16 @@ STDMETHODIMP CapturePin::SetFormat(AM_MEDIA_TYPE *pmt)
 
     VideoMode m;
     if (!matchVideoType(pmt, &m)) {
-        log("SetFormat: not a GV-USB2 mode (720x576 @ 25 / 720x480 @ 29.97, UYVY / YUY2)");
+        log("SetFormat: not a GV-USB2 mode (720x576 @ 25 / 720x480 @ 29.97, or with the "
+            "VBI rows 720x608 / 720x512; UYVY / YUY2)");
         return VFW_E_INVALIDMEDIATYPE;
     }
-    if (peer_ && (m.std != mode_.std || m.yuy2 != mode_.yuy2))
+    if (peer_ && (m.std != mode_.std || m.yuy2 != mode_.yuy2 || m.vbi != mode_.vbi))
         return VFW_E_ALREADY_CONNECTED;
     formatSet_ = true;
     setMode_ = m;
-    log("SetFormat: %s %s", stdName(m.std), m.yuy2 ? "YUY2" : "UYVY");
+    log("SetFormat: %s 720x%d %s%s", stdName(m.std), videoHeight(m.std, m.vbi),
+        m.yuy2 ? "YUY2" : "UYVY", m.vbi ? " (VBI frame)" : "");
     return S_OK;
 }
 
@@ -653,7 +666,8 @@ HRESULT CapturePin::active(std::string *err)
     }
     int r;
     if (filter_->kind() == Kind::Video)
-        r = s->startVideo(mode_.std, filter_->input(), &CapturePin::videoThunk, this, err);
+        r = s->startVideo(mode_.std, mode_.vbi, filter_->input(), &CapturePin::videoThunk, this,
+                          err);
     else
         r = s->startAudio(kAudioChunk, &CapturePin::audioThunk, this, err);
     if (r) {
@@ -799,11 +813,13 @@ CapturePin::LiveSwitch CapturePin::switchStandardLive(const std::shared_ptr<Sess
     AM_MEDIA_TYPE mt{};
     if (FAILED(fillVideoType(next, &mt)))
         return LiveSwitch::NotAccepted;
-    // our allocator holds a PAL frame (decideAllocator); a receiver's own
-    // allocator may hold less
+    // our allocator holds a PAL frame of the connected frame mode
+    // (decideAllocator); a receiver's own allocator may hold less. The
+    // frame mode stays: a VBI capture switches to the other VBI frame.
     ALLOCATOR_PROPERTIES props{};
     if (!alloc_ || FAILED(alloc_->GetProperties(&props)) ||
-        props.cbBuffer < 720L * videoHeight(to) * 2L || !peer_ || peer_->QueryAccept(&mt) != S_OK) {
+        props.cbBuffer < 720L * videoHeight(to, next.vbi) * 2L || !peer_ ||
+        peer_->QueryAccept(&mt) != S_OK) {
         freeMediaType(mt);
         return LiveSwitch::NotAccepted;
     }
@@ -829,7 +845,7 @@ CapturePin::LiveSwitch CapturePin::switchStandardLive(const std::shared_ptr<Sess
     }
     first_ = true;   // the new stream's times start from the clock again
     std::string err;
-    if (s->startVideo(to, filter_->input(), &CapturePin::videoThunk, this, &err)) {
+    if (s->startVideo(to, next.vbi, filter_->input(), &CapturePin::videoThunk, this, &err)) {
         log("video: the source changed to %s while capturing %s - switching the running "
             "capture failed (%s); ending the stream",
             stdName(to), stdName(from), err.c_str());
@@ -837,7 +853,7 @@ CapturePin::LiveSwitch CapturePin::switchStandardLive(const std::shared_ptr<Sess
     }
     log("video: the source changed to %s while capturing %s - the capture switched to %s "
         "720x%d and runs on (the receiver took the new format), %llu ms",
-        stdName(to), stdName(from), stdName(to), videoHeight(to),
+        stdName(to), stdName(from), stdName(to), videoHeight(to, next.vbi),
         (unsigned long long)(GetTickCount64() - t0));
     return LiveSwitch::Done;
 }

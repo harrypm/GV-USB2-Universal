@@ -94,6 +94,12 @@ struct gvusb2_ctx {
      * lets the decoder settle 700 ms after it, not after every start */
     uint64_t              decoder_cfg_ms;
     int                   tw_powered_down; /* stream stop powered it down */
+    /* VBI output frame mode (gvusb2_set_vbi): the frame is 32 rows taller
+     * and the decoder / bridge windows start 16 lines higher */
+    int                   vbi;
+    /* a VBI window was written to the decoder's VACTIVE register copies
+     * (one per field rate): the plain mode writes its own back first */
+    int                   tw_vbi_dirty;
     /* the procamp as the application set it (gvusb2_set_brightness ...):
      * trims around the standard's level calibration (core.c), written
      * again with the new standard's calibration when the standard changes.

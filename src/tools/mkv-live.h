@@ -183,7 +183,7 @@ struct mkv_live {
     int             failed;          /* a write failed: the reader is gone */
     int             audio;           /* the stream has an audio track */
     /* video */
-    int             fps_num, fps_den, width, height;
+    int             fps_num, fps_den, width, height, vbi_rows;
     int64_t         period_ns;
     int             v_started;
     uint64_t        seq0, last_seq;
@@ -328,6 +328,7 @@ static void mkv_live_init(struct mkv_live *m, FILE *f,
     m->fps_den = vf->fps_den;
     m->width = vf->width;
     m->height = vf->height;
+    m->vbi_rows = vf->vbi_rows;
     m->period_ns = (int64_t)1000000000 * vf->fps_den / vf->fps_num;
     pthread_mutex_init(&m->lock, NULL);
     pthread_cond_init(&m->cond, NULL);
@@ -336,13 +337,17 @@ static void mkv_live_init(struct mkv_live *m, FILE *f,
 /*
  * The stream header, before the video starts. Aspect 4:3 on the full 720
  * (the PAR the camera extension and the DirectShow filter give: 16:15
- * PAL, 8:9 NTSC).
+ * PAL, 8:9 NTSC). A VBI frame keeps that pixel aspect, so the whole frame
+ * is 768x608 = 24:19 (PAL) / 640x512 = 5:4 (NTSC) and its picture rows
+ * still 4:3.
  */
 static int mkv_live_header(struct mkv_live *m)
 {
     struct mkv_buf b = { 0 };
     size_t ebml, info, tracks, entry, video, colour, aud;
-    int pal = m->height == 576;
+    int pal = m->fps_num == 25;      /* 625 lines (576 or 608 rows) */
+    /* display aspect of the whole frame, as a ratio */
+    unsigned dw = 4, dh = 3;
     int ok;
 
     ebml = mkv_open(&b, 0x1A45DFA3);
@@ -379,14 +384,19 @@ static int mkv_live_header(struct mkv_live *m)
     mkv_uint(&b, 0x9C, 0);                   /* FlagLacing */
     mkv_str(&b, 0x86, "V_UNCOMPRESSED");     /* CodecID */
     mkv_uint(&b, 0x23E383, (uint64_t)m->period_ns);  /* DefaultDuration */
-    mkv_str(&b, 0x536E, pal ? "GV-USB2 PAL" : "GV-USB2 NTSC");   /* Name */
+    if (m->vbi_rows) {
+        dw = pal ? 24 : 5;
+        dh = pal ? 19 : 4;
+    }
+    mkv_str(&b, 0x536E, m->vbi_rows ? (pal ? "GV-USB2 PAL VBI" : "GV-USB2 NTSC VBI")
+                                    : (pal ? "GV-USB2 PAL" : "GV-USB2 NTSC"));  /* Name */
     video = mkv_open(&b, 0xE0);
     mkv_uint(&b, 0x9A, 1);                   /* FlagInterlaced */
     mkv_uint(&b, 0x9D, 1);                   /* FieldOrder: top first */
     mkv_uint(&b, 0xB0, (uint64_t)m->width);  /* PixelWidth */
     mkv_uint(&b, 0xBA, (uint64_t)m->height); /* PixelHeight */
-    mkv_uint(&b, 0x54B0, 4);                 /* DisplayWidth */
-    mkv_uint(&b, 0x54BA, 3);                 /* DisplayHeight */
+    mkv_uint(&b, 0x54B0, dw);                /* DisplayWidth */
+    mkv_uint(&b, 0x54BA, dh);                /* DisplayHeight */
     mkv_uint(&b, 0x54B2, 3);                 /* DisplayUnit: aspect */
     mkv_id(&b, 0x2EB524);                    /* ColourSpace (FourCC) */
     {

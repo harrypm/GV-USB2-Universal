@@ -117,8 +117,8 @@ bool Session::detect(gvusb2_input input, int timeout_ms, gvusb2_standard *out)
     return true;
 }
 
-int Session::startVideo(gvusb2_standard std, gvusb2_input input, gvusb2_frame_ex_cb cb,
-                        void *user, std::string *err)
+int Session::startVideo(gvusb2_standard std, bool vbi, gvusb2_input input,
+                        gvusb2_frame_ex_cb cb, void *user, std::string *err)
 {
     std::lock_guard<std::mutex> lk(m_);
     int r;
@@ -128,6 +128,19 @@ int Session::startVideo(gvusb2_standard std, gvusb2_input input, gvusb2_frame_ex
         return GVUSB2_ERR_BUSY;
     }
     const ULONGLONG t0 = GetTickCount64();
+    // the frame mode first: gvusb2_set_standard below then writes the new
+    // standard's window for that mode (both changing costs one extra round
+    // of register writes, before the stream starts)
+    if (vbi != vbi_) {
+        r = gvusb2_set_vbi(ctx_, vbi ? 1 : 0);
+        if (r) {
+            *err = fmt("VBI frame mode", r, ctx_);
+            return r;
+        }
+        vbi_ = vbi;
+        log("VBI frame mode %s (%s 720x%d)", vbi ? "on" : "off", stdName(std),
+            videoHeight(std, vbi));
+    }
     if (std != std_) {
         r = gvusb2_set_standard(ctx_, std);
         if (r) {
@@ -166,7 +179,8 @@ int Session::startVideo(gvusb2_standard std, gvusb2_input input, gvusb2_frame_ex
                 "will not fill the frame; choose %s",
                 stdName(std), inputName(input), took,
                 sig.is_50hz ? "50 Hz (PAL)" : "60 Hz (NTSC)",
-                sig.is_50hz ? "720x576 @ 25" : "720x480 @ 29.97");
+                vbi_ ? (sig.is_50hz ? "720x608 @ 25" : "720x512 @ 29.97")
+                     : (sig.is_50hz ? "720x576 @ 25" : "720x480 @ 29.97"));
         else
             log("video started (%s, %s) in %llu ms: signal locked", stdName(std),
                 inputName(input), took);

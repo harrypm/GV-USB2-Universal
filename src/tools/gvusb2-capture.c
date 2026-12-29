@@ -252,6 +252,11 @@ static void usage(FILE *f)
 "                             counts do not drift apart (docs/AV-LOCK.md);\n"
 "                             default resample on Windows, off on the\n"
 "                             other systems; GVUSB2_AUDIO_LOCK overrides\n"
+"  --vbi                     VBI output frame mode: 32 more rows on top\n"
+"                             carrying the 16 VBI lines of each field\n"
+"                             (PAL 720x608, lines 7-22 / 320-335; NTSC\n"
+"                             720x512, lines 7-22 / 270-285), the picture\n"
+"                             below - the D-10 / IMX rasters\n"
 "  --list                    print one line per GV-USB2 plugged in, without\n"
 "                             opening it (also while another program\n"
 "                             captures), and exit\n"
@@ -282,6 +287,7 @@ static void usage(FILE *f)
 "  gvusb2-capture --ntsc -t 10 | ffplay -f rawvideo -pixel_format uyvy422 \\\n"
 "      -video_size 720x480 -framerate 30000/1001 -vf yadif -\n"
 "  gvusb2-capture --mkv | ffplay -f matroska -vf yadif -\n"
+"  gvusb2-capture --vbi --mkv -t 10 -o vbi.mkv      (720x608 / 720x512)\n"
 "\n"
 "Output is interlaced: NTSC 29.97 fps (59.94i), PAL 25 fps (50i).\n");
 }
@@ -311,6 +317,7 @@ int main(int argc, char **argv)
         { "detect",         no_argument,       NULL, 14  },
         { "no-shared",      no_argument,       NULL, 15  },
         { "audio-lock",     required_argument, NULL, 16  },
+        { "vbi",            no_argument,       NULL, 17  },
         { "help",           no_argument,       NULL, 'h' },
         { NULL, 0, NULL, 0 },
     };
@@ -326,6 +333,7 @@ int main(int argc, char **argv)
     int mkv = 0, no_audio = 0, list_only = 0, detect_only = 0;
     gvusb2_audio_lock audio_lock = GVUSB2_AUDIO_LOCK_OFF;
     int audio_lock_given = 0;   /* else the library's default */
+    int vbi = 0;
     long want_frames = 0, want_seconds = 0, stats_interval = 5;
     /* per control (shared-controls.h order): set by an option here */
     int have[SC_COUNT] = { 0 }, have_input = 0, shared = 1;
@@ -404,6 +412,7 @@ int main(int argc, char **argv)
                 return 2;
             }
             break;
+        case 17: vbi = 1; break;
         case 'h': usage(stdout); return 0;
         default:  usage(stderr); return 2;
         }
@@ -491,6 +500,10 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    /* before setup: the setup then programs the VBI window directly */
+    if (vbi && !detect_only)
+        gvusb2_set_vbi(ctx, 1);
+
     r = gvusb2_setup(ctx, std, input);
     if (r) {
         fprintf(stderr, "gvusb2-capture: setup failed: %s (%s)\n",
@@ -540,10 +553,10 @@ int main(int argc, char **argv)
     gvusb2_get_format(ctx, &vf);
     frame_size = (size_t)vf.width * (size_t)vf.height * 2;
     fprintf(stderr, "gvusb2-capture: %dx%d @ %s fps (%s, %d/%d), %s input, "
-                    "frame size %zu bytes\n",
+                    "frame size %zu bytes%s\n",
             vf.width, vf.height, vf.rate_label, vf.scan_label, vf.fps_num,
             vf.fps_den, input == GVUSB2_SVIDEO ? "S-Video" : "composite",
-            frame_size);
+            frame_size, vf.vbi_rows ? ", VBI lines in the top 32 rows" : "");
 
     if (audio_only) {
         g_out = NULL;

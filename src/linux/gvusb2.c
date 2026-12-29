@@ -53,6 +53,19 @@ static bool debug_regs;
 module_param(debug_regs, bool, 0444);
 MODULE_PARM_DESC(debug_regs, "Expose sysfs regs (read/write) and bridge register dumps (default: off)");
 
+/*
+ * The VBI output frame mode's windows (see tw_set_std_vbi()), for tuning
+ * on hardware: TW9910 vdelay, vactive; bridge V start, end. Read at every
+ * standard / mode change; a set that cannot make the frame is refused and
+ * the default used (kernel log).
+ */
+static int vbi_pal[4] = { 7, 305, 2, 306 };
+module_param_array(vbi_pal, int, NULL, 0644);
+MODULE_PARM_DESC(vbi_pal, "VBI frame mode window, PAL: vdelay,vactive,vstart,vend (default 7,305,2,306)");
+static int vbi_ntsc[4] = { 4, 258, 2, 258 };
+module_param_array(vbi_ntsc, int, NULL, 0644);
+MODULE_PARM_DESC(vbi_ntsc, "VBI frame mode window, NTSC: vdelay,vactive,vstart,vend (default 4,258,2,258)");
+
 #define GVUSB2_VID 0x04bb
 #define GVUSB2_PID 0x0532
 
@@ -89,6 +102,7 @@ MODULE_PARM_DESC(debug_regs, "Expose sysfs regs (read/write) and bridge register
 #define TW_SAT_V        0x14
 #define TW_HUE          0x15
 #define TW_ACNTL2       0x1a
+#define TW_SDT          0x1c            /* [3] ATREG, [2:0] standard */
 #define TW_VVBI         0x55
 
 /* STATUS1 bits (verified live: 0x69 = locked PAL, 0x68 = locked NTSC) */
@@ -132,6 +146,10 @@ struct gvusb2 {
 
 	v4l2_std_id std;                /* what the decoder is set to */
 	v4l2_std_id fmt_std;            /* geometry of the buffers in use */
+	bool vbi;                       /* VBI output frame mode (S_FMT
+					 * 720x608 / 720x512) */
+	bool tw_vbi_dirty;              /* a VBI window is in the decoder's
+					 * VACTIVE copies */
 	u32 pixfmt;                     /* UYVY or YUYV */
 	unsigned int input;
 	u8 st1;                         /* last STATUS1 read */
@@ -182,6 +200,14 @@ static inline bool is_pal(v4l2_std_id std)
 static inline unsigned int std_height(v4l2_std_id std)
 {
 	return is_pal(std) ? 576 : 480;
+}
+
+/* VBI output frame mode: the 16 VBI lines of each field on top */
+#define VBI_ROWS 32
+
+static inline unsigned int frame_height(v4l2_std_id std, bool vbi)
+{
+	return std_height(std) + (vbi ? VBI_ROWS : 0);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -360,6 +386,149 @@ static const struct regval8 tw_ntsc_crop[] = {
  * field and 25 fps, 0x0122 -> 0 frames).
  */
 #define BRIDGE_VEND_MAX 0x0121
+
+/*
+ * VBI output frame mode (2026-12-23; libgvusb2/tw9910.c has the same code
+ * and the full derivation). The 0x0121 ceiling above is the decoder's
+ * VACTIVE + 1, not a bridge limit: the bridge waits for active line
+ * vend - 1, so a field never completes past the decoder's window. Every
+ * zero-frame case in the notes fits that (PAL VACTIVE 240 with end 0xf2,
+ * NTSC 240 until the 244-line stream-start window). The VBI windows start
+ * 16 lines higher and keep the BT.656 bottom edge (TW9910 data sheet
+ * Table 4: VDELAY 24 / VACTIVE 288 = lines 23-310; VDELAY 18 / VACTIVE
+ * 244 = lines 20-263):
+ *   PAL  VDELAY 7, VACTIVE 305, bridge 2..306: lines 7-310 / 320-623
+ *   NTSC VDELAY 4, VACTIVE 258, bridge 2..258: lines 7-262 / 270-525
+ * VACTIVE has a second copy for 50 Hz sources while SDT ATREG is 0,
+ * reached while a 50 Hz standard is selected (data sheet, Reg0x09): the
+ * window goes in with the standard selected explicitly, and the plain
+ * mode writes its own windows back the same way afterwards.
+ */
+struct vwin {
+	unsigned int vdelay, vactive, vstart, vend;
+};
+
+static const char *vwin_problem(v4l2_std_id std, const struct vwin *w)
+{
+	unsigned int lines = std_height(std) / 2 + VBI_ROWS / 2;
+	unsigned int field = is_pal(std) ? 312 : 262;
+
+	if (w->vdelay > 1023 || w->vactive > 1023)
+		return "vdelay / vactive past 10 bits";
+	if (w->vend <= w->vstart || w->vend > 0xffff)
+		return "bridge window empty";
+	if (w->vend - w->vstart > lines)
+		return "bridge window longer than the frame";
+	if (w->vactive + 1 < w->vend)
+		return "bridge window ends past the decoder's active lines";
+	if (w->vdelay + w->vactive > field)
+		return "vdelay + vactive past the field";
+	return NULL;
+}
+
+static void vbi_window(struct gvusb2 *dev, v4l2_std_id std, struct vwin *w)
+{
+	static const struct vwin def_pal = { 7, 305, 2, 306 };
+	static const struct vwin def_ntsc = { 4, 258, 2, 258 };
+	const int *p = is_pal(std) ? vbi_pal : vbi_ntsc;
+	const char *why;
+	int i;
+
+	for (i = 0; i < 4; i++)
+		if (p[i] < 0)
+			break;
+	if (i == 4) {
+		w->vdelay = p[0];
+		w->vactive = p[1];
+		w->vstart = p[2];
+		w->vend = p[3];
+		why = vwin_problem(std, w);
+	} else {
+		why = "negative value";
+	}
+	if (why) {
+		dev_warn(&dev->intf->dev, "vbi_%s ignored (%s), default used\n",
+			 is_pal(std) ? "pal" : "ntsc", why);
+		*w = is_pal(std) ? def_pal : def_ntsc;
+	}
+}
+
+static int bridge_vwindow(struct gvusb2 *dev, unsigned int vstart,
+			  unsigned int vend)
+{
+	int r = reg_write(dev, 0x0112, vstart & 0xff);
+
+	if (!r)
+		r = reg_write(dev, 0x0113, vstart >> 8);
+	if (!r)
+		r = reg_write(dev, 0x0116, vend & 0xff);
+	if (!r)
+		r = reg_write(dev, 0x0117, vend >> 8);
+	return r;
+}
+
+/* the decoder's V window into the VACTIVE copy 'std' uses */
+static int tw_vwindow(struct gvusb2 *dev, v4l2_std_id std,
+		      unsigned int vdelay, unsigned int vact)
+{
+	const unsigned int hact = 720, hdelay = 15;
+	u8 sdt;
+	int r, r2;
+
+	r = tw_read(dev, TW_SDT, &sdt);
+	if (r)
+		return r;
+	r = tw_write(dev, TW_SDT, (sdt & 0x08) | (is_pal(std) ? 0x01 : 0x00));
+	if (!r)
+		r = tw_write(dev, TW_CROP_HI, ((vdelay >> 2) & 0xc0) |
+			     ((vact >> 4) & 0x30) | ((hdelay >> 6) & 0x0c) |
+			     ((hact >> 8) & 0x03));
+	if (!r)
+		r = tw_write(dev, TW_VDELAY_LO, vdelay & 0xff);
+	if (!r)
+		r = tw_write(dev, TW_VACTIVE_LO, vact & 0xff);
+	r2 = tw_write(dev, TW_SDT, sdt & 0x0f);
+	return r ? r : r2;
+}
+
+static int tw_set_std_vbi(struct gvusb2 *dev, v4l2_std_id std)
+{
+	struct vwin w;
+	int r;
+
+	vbi_window(dev, std, &w);
+	r = tw_mask(dev, TW_VVBI, 0x10, is_pal(std) ? 0x00 : 0x10);
+	if (!r)
+		r = bridge_vwindow(dev, w.vstart, w.vend);
+	if (r)
+		return r;
+	dev->tw_vbi_dirty = true;
+	r = tw_vwindow(dev, std, w.vdelay, w.vactive);
+	dev_dbg(&dev->intf->dev,
+		"VBI window %s: vdelay %u vactive %u, bridge %u..%u\n",
+		is_pal(std) ? "PAL" : "NTSC", w.vdelay, w.vactive, w.vstart,
+		w.vend);
+	return r;
+}
+
+/* back from the VBI mode: both VACTIVE copies as the plain mode has them
+ * (50 Hz 288: PAL delivers only with the bridge end at exactly 0x0121;
+ * 60 Hz 240, raised to 244 at stream start as always), V start 2 */
+static int restore_plain_windows(struct gvusb2 *dev)
+{
+	int r = tw_vwindow(dev, V4L2_STD_PAL_B, 24, 288);
+
+	if (!r)
+		r = tw_vwindow(dev, V4L2_STD_NTSC_M, 18, 240);
+	if (!r)
+		r = reg_write(dev, 0x0112, 0x02);
+	if (!r)
+		r = reg_write(dev, 0x0113, 0x00);
+	if (!r)
+		dev->tw_vbi_dirty = false;
+	return r;
+}
+
 static int tw_set_std(struct gvusb2 *dev, v4l2_std_id std)
 {
 	const unsigned int hact = 720, hdelay = 15;
@@ -367,6 +536,14 @@ static int tw_set_std(struct gvusb2 *dev, v4l2_std_id std)
 	unsigned int vdelay = is_pal(std) ? 24 : 18;
 	unsigned int vend = min(0x02 + vact, BRIDGE_VEND_MAX); /* start 0x02 */
 	int r;
+
+	if (dev->vbi)
+		return tw_set_std_vbi(dev, std);
+	if (dev->tw_vbi_dirty) {
+		r = restore_plain_windows(dev);
+		if (r)
+			return r;
+	}
 
 	r = reg_write(dev, 0x0116, vend & 0xff);
 	if (!r)
@@ -441,6 +618,7 @@ static int hw_init(struct gvusb2 *dev)
 	if (r)
 		return r;
 	usleep_range(2000, 3000);
+	dev->tw_vbi_dirty = false;      /* SRESET: both VACTIVE copies reset */
 
 	r = tw_read(dev, TW_ID, &id);
 	if (r)
@@ -498,7 +676,8 @@ static int hw_stream_on(struct gvusb2 *dev)
 		return r;
 	msleep(700);
 
-	if (!is_pal(dev->std)) {
+	/* the VBI window (tw_set_std_vbi) already holds its lines */
+	if (!is_pal(dev->std) && !dev->vbi) {
 		r = tw_ntsc_window(dev);
 		if (r)
 			return r;
@@ -801,7 +980,7 @@ static int queue_setup(struct vb2_queue *q, unsigned int *nbufs,
 		       struct device *alloc_devs[])
 {
 	struct gvusb2 *dev = vb2_get_drv_priv(q);
-	unsigned int size = BPL * std_height(dev->fmt_std);
+	unsigned int size = BPL * frame_height(dev->fmt_std, dev->vbi);
 
 	if (*nbufs < 4)
 		*nbufs = 4;
@@ -816,7 +995,7 @@ static int buf_prepare(struct vb2_buffer *vb)
 {
 	struct gvusb2 *dev = vb2_get_drv_priv(vb->vb2_queue);
 
-	if (vb2_plane_size(vb, 0) < BPL * std_height(dev->fmt_std))
+	if (vb2_plane_size(vb, 0) < BPL * frame_height(dev->fmt_std, dev->vbi))
 		return -EINVAL;
 	return 0;
 }
@@ -957,7 +1136,8 @@ static void status_work(struct work_struct *work)
 	dev_info(&dev->intf->dev, "source changed to %s\n",
 		 is_pal(want) ? "PAL" : "NTSC");
 	dev->std = want;
-	if (!tw_set_std(dev, want) && dev->streaming && !is_pal(want))
+	if (!tw_set_std(dev, want) && dev->streaming && !is_pal(want) &&
+	    !dev->vbi)
 		tw_ntsc_window(dev);
 	/* while streaming the buffers keep their size: the picture keeps
 	 * flowing (cropped or black-padded) until the app restarts */
@@ -978,10 +1158,10 @@ out:
 /* ---------------------------------------------------------------------- */
 
 static void fill_pix(struct gvusb2 *dev, struct v4l2_pix_format *pix,
-		     u32 pixfmt)
+		     u32 pixfmt, bool vbi)
 {
 	pix->width = WIDTH;
-	pix->height = std_height(dev->fmt_std);
+	pix->height = frame_height(dev->fmt_std, vbi);
 	pix->pixelformat = pixfmt;
 	/* the first field received lands on the even (top) lines: always
 	 * top field first in time, for NTSC too (plain INTERLACED would
@@ -1021,8 +1201,14 @@ static int vidioc_g_fmt(struct file *file, void *fh, struct v4l2_format *f)
 {
 	struct gvusb2 *dev = video_drvdata(file);
 
-	fill_pix(dev, &f->fmt.pix, dev->pixfmt);
+	fill_pix(dev, &f->fmt.pix, dev->pixfmt, dev->vbi);
 	return 0;
+}
+
+/* a height above the standard's picture asks for the VBI frame */
+static bool wants_vbi(struct gvusb2 *dev, const struct v4l2_pix_format *pix)
+{
+	return pix->height > std_height(dev->fmt_std);
 }
 
 static int vidioc_try_fmt(struct file *file, void *fh, struct v4l2_format *f)
@@ -1032,19 +1218,30 @@ static int vidioc_try_fmt(struct file *file, void *fh, struct v4l2_format *f)
 
 	if (pf != V4L2_PIX_FMT_UYVY && pf != V4L2_PIX_FMT_YUYV)
 		pf = V4L2_PIX_FMT_UYVY;
-	fill_pix(dev, &f->fmt.pix, pf);
+	fill_pix(dev, &f->fmt.pix, pf, wants_vbi(dev, &f->fmt.pix));
 	return 0;
 }
 
 static int vidioc_s_fmt(struct file *file, void *fh, struct v4l2_format *f)
 {
 	struct gvusb2 *dev = video_drvdata(file);
+	bool vbi;
+	int r = 0;
 
 	if (vb2_is_busy(&dev->queue))
 		return -EBUSY;
+	vbi = wants_vbi(dev, &f->fmt.pix);
 	vidioc_try_fmt(file, fh, f);
 	dev->pixfmt = f->fmt.pix.pixelformat;
-	return 0;
+	if (vbi != dev->vbi) {
+		dev->vbi = vbi;
+		mutex_lock(&dev->hw_lock);
+		r = tw_set_std(dev, dev->std);
+		mutex_unlock(&dev->hw_lock);
+		dev_info(&dev->intf->dev, "VBI frame mode %s (720x%u)\n",
+			 vbi ? "on" : "off", frame_height(dev->fmt_std, vbi));
+	}
+	return r;
 }
 
 static int vidioc_enum_framesizes(struct file *file, void *fh,
@@ -1052,12 +1249,13 @@ static int vidioc_enum_framesizes(struct file *file, void *fh,
 {
 	struct gvusb2 *dev = video_drvdata(file);
 
-	if (fs->index != 0 || (fs->pixel_format != V4L2_PIX_FMT_UYVY &&
-			       fs->pixel_format != V4L2_PIX_FMT_YUYV))
+	/* 0: the picture; 1: the VBI output frame (32 rows more) */
+	if (fs->index > 1 || (fs->pixel_format != V4L2_PIX_FMT_UYVY &&
+			      fs->pixel_format != V4L2_PIX_FMT_YUYV))
 		return -EINVAL;
 	fs->type = V4L2_FRMSIZE_TYPE_DISCRETE;
 	fs->discrete.width = WIDTH;
-	fs->discrete.height = std_height(dev->fmt_std);
+	fs->discrete.height = frame_height(dev->fmt_std, fs->index == 1);
 	return 0;
 }
 
@@ -1073,7 +1271,8 @@ static int vidioc_enum_frameintervals(struct file *file, void *fh,
 	struct gvusb2 *dev = video_drvdata(file);
 
 	if (fi->index != 0 || fi->width != WIDTH ||
-	    fi->height != std_height(dev->fmt_std) ||
+	    (fi->height != frame_height(dev->fmt_std, false) &&
+	     fi->height != frame_height(dev->fmt_std, true)) ||
 	    (fi->pixel_format != V4L2_PIX_FMT_UYVY &&
 	     fi->pixel_format != V4L2_PIX_FMT_YUYV))
 		return -EINVAL;

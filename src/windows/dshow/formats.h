@@ -8,6 +8,11 @@
 // flags: top field first; colour: BT.601 limited range, PAL / SMPTE-C
 // primaries, MPEG-2 chroma siting) and as plain VIDEOINFOHEADER for older
 // applications. Picture aspect 4:3.
+// The VBI frame: the same picture with 32 rows of raw VBI on top,
+// 720x608 (PAL) and 720x512 (NTSC), the D-10 / IMX rasters (gvusb2.h,
+// gvusb2_set_vbi). Offered after every plain type, so an application that
+// names no size still gets the picture; picture aspect 24:19 / 5:4 (the
+// pixel aspect stays 16:15 / 8:9).
 // Audio: PCM, 48000 Hz, 16-bit, stereo.
 #pragma once
 
@@ -18,8 +23,9 @@ namespace gv {
 
 struct VideoMode {
     gvusb2_standard std;
-    bool yuy2;   // false = UYVY (native)
-    bool vih2;   // false = VIDEOINFOHEADER
+    bool yuy2;          // false = UYVY (native)
+    bool vih2;          // false = VIDEOINFOHEADER
+    bool vbi = false;   // true = the VBI frame (720x608 / 720x512)
 };
 
 int videoModeCount();
@@ -28,7 +34,8 @@ VideoMode videoModeAt(int i);   // VIH2 first, so ffmpeg prefers them
 // asked for a pixel format but no size takes the first matching cap
 VideoMode videoModeAt(int i, gvusb2_standard first);
 
-int videoHeight(gvusb2_standard std);
+// frame height: 576 / 480, with the VBI rows 608 / 512
+int videoHeight(gvusb2_standard std, bool vbi);
 // frame period in 100 ns units, rounded (PAL 400000, NTSC 333667)
 REFERENCE_TIME videoPeriod(gvusb2_standard std);
 

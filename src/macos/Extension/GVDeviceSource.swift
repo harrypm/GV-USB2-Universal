@@ -4,7 +4,8 @@
 //
 // The stick is opened only while a client streams, as on Windows, so capture
 // tools can use it the rest of the time: start = open, set up (the client's
-// standard, the saved input and controls), stream; stop = close. All libgvusb2
+// standard and frame mode, the saved input and controls), stream; stop =
+// close. All libgvusb2
 // calls run on one serial queue. While streaming, a monitor checks the stream's
 // health and the input signal once a second, and if every transfer has died
 // with the stick still plugged in, reopens it every 2 s until frames flow.
@@ -172,6 +173,7 @@ final class GVDeviceSource: NSObject, CMIOExtensionDeviceSource {
         let t0 = DispatchTime.now()
         let dev = try GVDevice.open()
         let input = settings.input
+        try dev.setVBI(mode.vbi)   // before setup: one pass of register writes
         try dev.setup(standard: mode.standard, input: input)
         for p in GVProperty.controls {
             try dev.setControl(p, settings.value(p))
@@ -197,12 +199,12 @@ final class GVDeviceSource: NSObject, CMIOExtensionDeviceSource {
                 let source: GVStandard = s.is_50hz != 0 ? .pal : .ntsc
                 settings.lastStandard = source
                 if source != mode.standard {
-                    note = " — WARNING: the source is \(source.name), choose \(GVVideoMode(standard: source).name)"
+                    note = " — WARNING: the source is \(source.name), choose \(GVVideoMode(standard: source, vbi: mode.vbi).name)"
                 }
             }
         }
         GVLog.info("streaming \(mode.name), \(input.label), \(lastSignal) (start \(ms) ms)\(note)")
-        setStatus("streaming \(mode.standard.name), \(input.label), \(lastSignal)\(note)")
+        setStatus("streaming \(mode.shortName), \(input.label), \(lastSignal)\(note)")
     }
 
     private func closeDevice(why: String) {
@@ -264,7 +266,7 @@ final class GVDeviceSource: NSObject, CMIOExtensionDeviceSource {
             if let s = dev.signal(), s.summary != lastSignal {
                 GVLog.info("input: \(s.summary) (was: \(lastSignal))")
                 lastSignal = s.summary
-                setStatus("streaming \(mode.standard.name), \(settings.input.label), \(s.summary)")
+                setStatus("streaming \(mode.shortName), \(settings.input.label), \(s.summary)")
             }
         } else if DispatchTime.now() >= retryAfter {
             do {

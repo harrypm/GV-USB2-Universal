@@ -13,10 +13,13 @@
 //   - the buffers carry the interlace / colour / aspect description
 //
 //   gvusb2-cmio-selftest [--seconds N] [--standard auto|pal|ntsc]
-//                        [--input composite|svideo] [--dump FILE.yuv]
+//                        [--input composite|svideo] [--vbi] [--dump FILE.yuv]
 //
-// --dump writes the pixel buffers' pictures (packed UYVY, no row padding), to
-// view with: ffplay -f rawvideo -pixel_format uyvy422 -video_size 720x576 FILE.
+// --vbi runs the VBI frame format (720x608 PAL / 720x512 NTSC: 32 rows of raw
+// VBI on top of the picture). --dump writes the pixel buffers' pictures (packed
+// UYVY, no row padding), to view with:
+// ffplay -f rawvideo -pixel_format uyvy422 -video_size 720x576 FILE (the size
+// the run printed).
 // Exit status 0 when every check passed.
 import CoreMedia
 import CoreVideo
@@ -28,6 +31,7 @@ var seconds = 5.0
 var standardArg = "auto"
 var input = GVInput.composite
 var dumpPath: String?
+var vbi = false
 
 var args = CommandLine.arguments.dropFirst().makeIterator()
 while let a = args.next() {
@@ -36,9 +40,10 @@ while let a = args.next() {
     case "--standard", "-s": standardArg = args.next() ?? standardArg
     case "--input", "-i": input = GVInput(rawValue: args.next() ?? "") ?? input
     case "--dump": dumpPath = args.next()
+    case "--vbi": vbi = true
     case "-h", "--help":
         print("usage: gvusb2-cmio-selftest [--seconds N] [--standard auto|pal|ntsc] "
-              + "[--input composite|svideo] [--dump FILE.yuv]")
+              + "[--input composite|svideo] [--vbi] [--dump FILE.yuv]")
         exit(0)
     default:
         FileHandle.standardError.write(Data("unknown option \(a)\n".utf8))
@@ -62,6 +67,7 @@ do {
 
 var standard: GVStandard = standardArg == "ntsc" ? .ntsc : .pal
 do {
+    try device.setVBI(vbi)   // before setup, as the camera does
     try device.setup(standard: standard, input: input)
     if standardArg == "auto" {
         if let detected = device.detectStandard(timeoutMs: 1500) {
@@ -76,7 +82,7 @@ do {
     print("FAIL  \(error)")
     exit(1)
 }
-let mode = GVVideoMode(standard: standard)
+let mode = GVVideoMode(standard: standard, vbi: vbi)
 print("info  \(mode.name), \(input.label)")
 
 // what the delivery thread records (touched only there until stop())

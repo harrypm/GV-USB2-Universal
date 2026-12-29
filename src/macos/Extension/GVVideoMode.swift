@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The camera's two video formats, as on Windows (src/windows/dshow/formats.h):
-// 720x576 @ 25 (PAL, 50i) and 720x480 @ 29.97 (NTSC, 59.94i), packed UYVY 4:2:2,
-// which is the stick's wire format and Core Video's '2vuy'
+// The camera's video formats, as on Windows (src/windows/dshow/formats.h):
+// 720x576 @ 25 (PAL, 50i) and 720x480 @ 29.97 (NTSC, 59.94i), then the VBI
+// frames 720x608 (PAL) and 720x512 (NTSC): the same picture with 32 rows of raw
+// VBI on top, the D-10 / IMX rasters (gvusb2_set_vbi in libgvusb2/gvusb2.h).
+// Packed UYVY 4:2:2, which is the stick's wire format and Core Video's '2vuy'
 // (kCVPixelFormatType_422YpCbCr8), so frames are copied, never converted.
 //
 // Every pixel buffer carries the picture's description, and so does the format
 // description made from it: two interleaved fields, top field first; BT.601
 // matrix, video (limited) range; EBU 3213 (PAL) / SMPTE C (NTSC) primaries;
-// BT.709 transfer; 4:3 picture (pixel aspect 16:15 PAL, 8:9 NTSC).
+// BT.709 transfer; pixel aspect 16:15 PAL, 8:9 NTSC (a 4:3 picture; the VBI
+// frames are taller, 24:19 / 5:4).
 import CoreMedia
 import CoreVideo
 import Foundation
@@ -20,16 +23,29 @@ enum GVStandard: Int {
     var name: String { self == .pal ? "PAL" : "NTSC" }
 }
 
-struct GVVideoMode: Equatable {
+struct GVVideoMode: Hashable {
     let standard: GVStandard
+    /// The VBI frame: 32 rows of raw VBI on top of the picture.
+    let vbi: Bool
+
+    init(standard: GVStandard, vbi: Bool = false) {
+        self.standard = standard
+        self.vbi = vbi
+    }
+
+    /// Rows of VBI on top of a VBI frame (GVUSB2_VBI_ROWS).
+    static let vbiRows = 32
 
     static let pal = GVVideoMode(standard: .pal)
     static let ntsc = GVVideoMode(standard: .ntsc)
-    /// The stream's formats, in this order (format index = position).
-    static let all: [GVVideoMode] = [.pal, .ntsc]
+    static let palVBI = GVVideoMode(standard: .pal, vbi: true)
+    static let ntscVBI = GVVideoMode(standard: .ntsc, vbi: true)
+    /// The stream's formats, in this order (format index = position): the
+    /// pictures first, so a client that takes the first format gets one.
+    static let all: [GVVideoMode] = [.pal, .ntsc, .palVBI, .ntscVBI]
 
     var width: Int { 720 }
-    var height: Int { standard == .pal ? 576 : 480 }
+    var height: Int { (standard == .pal ? 576 : 480) + (vbi ? Self.vbiRows : 0) }
     var bytesPerRow: Int { width * 2 }
     var frameBytes: Int { bytesPerRow * height }
 
@@ -40,8 +56,12 @@ struct GVVideoMode: Equatable {
     }
 
     var name: String {
-        standard == .pal ? "PAL 720x576 @ 25 (50i)" : "NTSC 720x480 @ 29.97 (59.94i)"
+        let rate = standard == .pal ? "25 (50i)" : "29.97 (59.94i)"
+        return "\(shortName) \(width)x\(height) @ \(rate)"
     }
+
+    /// "PAL", "NTSC VBI": for status lines.
+    var shortName: String { standard.name + (vbi ? " VBI" : "") }
 
     /// The description attached to every pixel buffer.
     var attachments: [CFString: Any] {
@@ -92,14 +112,14 @@ struct GVVideoMode: Equatable {
     /// The format description the camera advertises for this mode and every
     /// sample buffer of it carries (one instance per mode, so they compare equal).
     var formatDescription: CMVideoFormatDescription {
-        GVVideoMode.formatDescriptions[standard]!
+        GVVideoMode.formatDescriptions[self]!
     }
 
-    private static let formatDescriptions: [GVStandard: CMVideoFormatDescription] = {
-        var out = [GVStandard: CMVideoFormatDescription]()
+    private static let formatDescriptions: [GVVideoMode: CMVideoFormatDescription] = {
+        var out = [GVVideoMode: CMVideoFormatDescription]()
         for m in all {
             do {
-                out[m.standard] = try m.makeFormatDescription(pool: m.makePool())
+                out[m] = try m.makeFormatDescription(pool: m.makePool())
             } catch {
                 fatalError("GV-USB2: no format description for \(m.name): \(error)")
             }

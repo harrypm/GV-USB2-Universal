@@ -140,20 +140,24 @@ const char *gvusb2_strerror(int code)
 }
 
 static const gvusb2_format formats[] = {
-    [GVUSB2_NTSC] = { 720, 480, 30000, 1001, 1, "29.97", "59.94i" },
-    [GVUSB2_PAL]  = { 720, 576,    25,    1, 1, "25",    "50i"    },
+    [GVUSB2_NTSC] = { 720, 480, 30000, 1001, 1, "29.97", "59.94i", 0 },
+    [GVUSB2_PAL]  = { 720, 576,    25,    1, 1, "25",    "50i",    0 },
 };
 
-/* (re)size the assembly buffers for a standard */
+/* (re)size the assembly buffers for a standard (and the VBI mode) */
 static int apply_standard(gvusb2_ctx *c, gvusb2_standard std)
 {
-    const gvusb2_format *f = &formats[std == GVUSB2_NTSC ? GVUSB2_NTSC
-                                                         : GVUSB2_PAL];
-    int r = gvusb2_bufs_alloc(c, (size_t)f->width * (size_t)f->height * 2);
+    gvusb2_format f = formats[std == GVUSB2_NTSC ? GVUSB2_NTSC : GVUSB2_PAL];
+    int r;
 
+    if (c->vbi) {
+        f.vbi_rows = GVUSB2_VBI_ROWS;
+        f.height += GVUSB2_VBI_ROWS;
+    }
+    r = gvusb2_bufs_alloc(c, (size_t)f.width * (size_t)f.height * 2);
     if (r)
         return r;
-    c->fmt = *f;
+    c->fmt = f;
     c->std = std;
     return GVUSB2_OK;
 }
@@ -547,6 +551,40 @@ int gvusb2_set_standard(gvusb2_ctx *ctx, gvusb2_standard std)
     if (r) return r;
     ctx->decoder_cfg_ms = gvusb2_now_ms();
     return GVUSB2_OK;
+}
+
+int gvusb2_set_vbi(gvusb2_ctx *ctx, int on)
+{
+    int r = check_not_streaming(ctx);
+
+    if (r) return r;
+    on = !!on;
+    if (ctx->vbi == on)
+        return GVUSB2_OK;
+    ctx->vbi = on;
+    if (!ctx->fmt.width)
+        return GVUSB2_OK;            /* before setup: gvusb2_setup applies it */
+
+    /* set up already: the windows and the frame size now */
+    r = gvusb2_tw9910_set_std(ctx, ctx->std);
+    if (!r)
+        r = apply_standard(ctx, ctx->std);
+    if (r) {
+        /* back to the old mode, best effort: the flag, the windows and the
+         * frame size stay in step (a later set_standard rewrites them) */
+        ctx->vbi = !on;
+        (void)gvusb2_tw9910_set_std(ctx, ctx->std);
+        gvusb2_set_err(ctx, "VBI frame mode %s failed: %s", on ? "on" : "off",
+                       gvusb2_strerror(r));
+        return r;
+    }
+    ctx->decoder_cfg_ms = gvusb2_now_ms();   /* the next start settles */
+    return GVUSB2_OK;
+}
+
+int gvusb2_get_vbi(const gvusb2_ctx *ctx)
+{
+    return ctx->vbi;
 }
 
 /*

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // A live preview of the GV-USB2 camera through AVFoundation, the way every
-// camera application sees it, with its format (PAL / NTSC) choosable.
+// camera application sees it, with its format (PAL / NTSC, the picture or the
+// VBI frame with 32 VBI rows on top) choosable.
 import AVFoundation
 import SwiftUI
 
@@ -64,7 +65,9 @@ final class CameraPreview: ObservableObject {
         formats = dev.formats.map { f in
             let d = CMVideoFormatDescriptionGetDimensions(f.formatDescription)
             let fps = f.videoSupportedFrameRateRanges.first.map { String(format: "%.2f", $0.maxFrameRate) } ?? "?"
-            return "\(d.width)x\(d.height) @ \(fps)"
+            // 720x608 / 720x512: the VBI frame (GVVideoMode)
+            let vbi = d.height == 608 || d.height == 512 ? " with VBI lines" : ""
+            return "\(d.width)x\(d.height) @ \(fps)\(vbi)"
         }
         formatIndex = dev.formats.firstIndex(of: dev.activeFormat) ?? 0
         session.beginConfiguration()

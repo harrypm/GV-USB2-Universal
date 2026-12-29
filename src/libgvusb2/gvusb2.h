@@ -55,7 +55,40 @@ typedef struct {
     int         interlaced;           /* always 1 for this device */
     const char *rate_label;           /* "29.97" or "25" */
     const char *scan_label;           /* "59.94i" or "50i" */
+    int         vbi_rows;             /* rows of VBI lines above the
+                                         picture: 0, or GVUSB2_VBI_ROWS in
+                                         the VBI output frame mode */
 } gvusb2_format;
+
+/*
+ * VBI output frame mode ("VBI pin mode"; the D-10 / IMX rasters, the
+ * stick's own Windows driver's "VBI mix mode"): every frame also carries
+ * the 16 vertical-blanking lines above each field's picture, decoded like
+ * the picture, as GVUSB2_VBI_ROWS rows on top:
+ *
+ *   PAL  720x608: rows 0-31 lines 7-22 / 320-335, then lines 23-310 / 336-623
+ *   NTSC 720x512: rows 0-31 lines 7-22 / 270-285, then lines 23-262 / 286-525
+ *
+ * The VBI lines carry what the source puts there (VITC, closed captions,
+ * teletext, WSS, VPS ...), for decoders that read them from the picture.
+ * Line numbers are computed from the TW9910 data sheet's ITU-R BT.656
+ * window; docs/hardware/usb-protocol-notes.md has the derivation and what
+ * a source with known VBI content still has to confirm.
+ */
+#define GVUSB2_VBI_ROWS 32
+
+/*
+ * The decoder (TW9910) and bridge (STK1150) vertical windows that make a
+ * VBI frame. vdelay / vactive: TW9910 lines from the vertical sync edge to
+ * the first active line, and active lines per field. vstart / vend: the
+ * bridge's line window, vend - vstart lines per field delivered; the
+ * bridge waits for line vend - 1 of the decoder's active lines, so
+ * vactive >= vend - 1 or no field ever completes.
+ */
+typedef struct {
+    unsigned vdelay, vactive;
+    unsigned vstart, vend;
+} gvusb2_window;
 
 /* Input signal state from the decoder's status register. */
 typedef struct {
@@ -138,6 +171,27 @@ int gvusb2_setup(gvusb2_ctx *ctx, gvusb2_standard std, gvusb2_input input);
  * driver's VIDIOC_S_INPUT): the decoder relocks to the other input. */
 int gvusb2_set_standard(gvusb2_ctx *ctx, gvusb2_standard std);
 int gvusb2_set_input(gvusb2_ctx *ctx, gvusb2_input input);
+
+/*
+ * VBI output frame mode on (1) or off (0, the default). Not while
+ * streaming: the frame size changes. Before or after gvusb2_setup(); it
+ * holds across standard changes (PAL 720x608 <-> NTSC 720x512).
+ * gvusb2_get_format() gives the frame size and vbi_rows.
+ */
+int gvusb2_set_vbi(gvusb2_ctx *ctx, int on);
+int gvusb2_get_vbi(const gvusb2_ctx *ctx);
+
+/*
+ * The windows the VBI frame mode programs for a standard. Defaults:
+ * PAL vdelay 7, vactive 305, bridge 2..306 (304 lines per field);
+ * NTSC vdelay 4, vactive 258, bridge 2..258 (256 lines per field).
+ * The environment variables GVUSB2_VBI_PAL / GVUSB2_VBI_NTSC
+ * ("vdelay,vactive,vstart,vend", decimal or 0x hex) replace them, for
+ * tuning on hardware (gvusb2-vbi-probe); a value that cannot make the
+ * frame is refused with a warning and the default is used. Returns 1 when
+ * the override was used, 0 for the default.
+ */
+int gvusb2_vbi_window(gvusb2_standard std, gvusb2_window *out);
 
 /*
  * Diagnostic: write the TW9910 INFORM input-select bits (mask 0x3c)
