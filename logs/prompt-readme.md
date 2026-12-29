@@ -1786,3 +1786,43 @@ filled gap, an hour-long run).
 - VBI frame mode (question): no record of a test on a stick. The code is on the CI copy
   `vbi-frame-mode` (macOS build check passed); it is not in master, so `--vbi` is not in
   the published driver.
+
+### Follow-up - "Lets test the VBI mode I am feeding a signal with VBI" (2026-12-29)
+
+- The VBI frame mode (branch `vbi-frame-mode` on the CI repository, not in master) built
+  on its own and tested on the stick with a PAL test-card source carrying VITC and WSS,
+  composite input. Works on all three Windows paths: `gvusb2-capture --vbi` (raw),
+  `--mkv --vbi` as Vrecord runs it, and DirectShow 720x608. VITC decoded on every frame
+  (own decoder and ffmpeg `readvitc` agree), counting up by one frame per frame, on
+  lines 19/21 and 332/334 with the right field marks; WSS on line 23 (row 32); the PAL
+  insertion test signals on lines 17/18/330/331: the line numbers hold. 0 frames dropped
+  or partial. The probe's "does NOT work" verdict comes from a lines-per-field estimate
+  with a too-tight tolerance (302.8 against 304, tolerance 1.0).
+- Not tested: NTSC 720x512, S-Video, the Linux kernel driver's VBI mode, macOS.
+- NTSC ("switched"): the same source in NTSC. Probe verdict WORKS (720x512, 256.4
+  lines/field). VITC on lines 14/16 and 277/279 (the standard NTSC lines), decoded on
+  every frame with drop-frame counting, on the raw, Matroska and DirectShow 720x512
+  paths; ffmpeg `readvitc` agrees. No closed captions from this source, so line 21 is
+  not checked yet.
+- Decided: 1.0.0 is released without VBI; VBI follows in 1.1.0 after merging the branch
+  onto the current code and testing the Linux driver.
+
+### Follow-up - "Make a v1.0.0 release with the current code and setup info" (2026-12-29)
+
+- Versions to 1.0.0: CMakeLists.txt (was 0.2.0), macOS MARKETING_VERSION (0.2.0), the
+  Linux DKMS package (0.1.0; `setup-linux.sh` removes every older DKMS version and its
+  /usr/src folder before adding the new one, checked). LINUX-DRIVER.md: gvusb2.c changed
+  only in its licence lines since it was declared stable as 0.1.0.
+- Asked: include a prebuilt Windows zip? Answer: yes. Added
+  `scripts/windows/package-windows.ps1` (build folder -> zip with the two programs, the
+  installer, `packaging/windows/README.txt` with the setup steps, LICENSE, the libusb
+  licence `packaging/windows/COPYING.libusb` and SHA256SUMS.txt). The libusb 1.0.30
+  source goes on the release page as well (LGPL source for the static libusb).
+- `install-windows.ps1`: without `-Build` it uses its own folder when the DLL is next to
+  it (the zip) and `.\build` otherwise; it unblocks the copied files (the "downloaded"
+  mark Windows puts on files extracted from a downloaded zip).
+- Docs: README (download, Windows install from the zip, VBI planned for 1.1.0,
+  packaging roadmap), INSTALL-WINDOWS.md (Step 2 "download or build", install and check
+  from the extracted folder, update), CHANGELOG.md, docs/releases/v1.0.0.md (release
+  notes with the setup per system).
+- Check build: ctest 4/4; the zip from the dry run holds the expected 7 files.

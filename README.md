@@ -27,8 +27,9 @@ untouched, with the 48 kHz 16-bit audio.
 | **macOS** | `gvusb2-capture`: capture with no driver install, used directly by Vrecord | Working. Tested on macOS 15.8.2, Apple Silicon | [Install](docs/INSTALL-MACOS.md) · [How it works](docs/MACOS-DRIVER.md) |
 | | **GV-USB2** camera for every application (Core Media I/O camera extension) | Written and tested against the stick. Not yet tested installed: signing it needs a paid Apple Developer Program team | [Install](docs/INSTALL-MACOS.md#the-gv-usb2-camera) |
 
-There are no prebuilt packages yet. Each system builds from this repository, see
-[Install](#install).
+**Download:** the [latest release](https://github.com/harrypm/GV-USB2-Universal/releases/latest) has a ready-made Windows package. Linux and
+macOS build from this repository (on Linux the installer does it for you); see
+[Install](#install). Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Capture with Vrecord
 
@@ -86,24 +87,18 @@ Boot, manual install, driver options and troubleshooting:
 
 1. Bind the USB drivers once with [Zadig](https://zadig.akeo.ie/) (needs admin):
    **libusbK** on Interface 0, **WinUSB** on Interface 2.
-2. Build in an MSYS2 UCRT64 shell:
-
-   ```sh
-   pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,libusb} patch make
-   scripts/windows/build-libusb.sh build/libusb
-   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-   cmake --build build
-   ```
-
-3. Install the capture devices for your user (no admin), in PowerShell:
+2. Download `GV-USB2-Universal-<version>-windows-x64.zip` from the
+   [latest release](https://github.com/harrypm/GV-USB2-Universal/releases/latest) and extract it (right-click, **Extract All**).
+3. Install the capture devices for your user (no admin), in PowerShell in the extracted
+   folder:
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\windows\install-windows.ps1 -Build build
+   powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
    ```
 
 Do not install the official I-O DATA driver alongside: it owns the same USB interfaces.
-Each step in full, the `-Check` report and troubleshooting:
-**[docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)**.
+Building it yourself (MSYS2), each step in full, the `-Check` report and
+troubleshooting: **[docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)**.
 
 ### macOS
 
@@ -162,7 +157,7 @@ extension (Xcode and a paid developer team):
   stop and start (Linux). Start again and it opens in the new standard.
 - **Interlaced only**: frames are delivered as the stick sends them. Deinterlace in the
   capture or playback software.
-- **VBI lines are not captured yet.**
+- **VBI lines are not captured yet** (planned for 1.1.0, see [Roadmap](#roadmap)).
 - **Test coverage is narrow so far**: one Linux distribution and kernel, one Windows PC,
   one Mac, one stick. The Windows test list still has long (hours) captures, a VCR
   source and other PCs open
@@ -256,7 +251,9 @@ driver first (`sudo modprobe -r gvusb2`). One-time udev rule:
 
 ## Roadmap
 
-- **VBI capture**: frame modes that keep the VBI lines (720x608 PAL, 720x512 NTSC).
+- **VBI capture**: frame modes that keep the VBI lines (720x608 PAL, 720x512 NTSC). Written
+  and tested on Windows in PAL (VITC and WSS read back from every frame); planned for 1.1.0
+  once NTSC and the Linux driver are tested. Vrecord's 720x608 / 720x512 GV-USB2 sizes need it.
 - **Audio locked to the video clock on Linux and macOS.** On Windows it is on by default
   (an hour each in PAL and NTSC held 0.18 and 0.016 ms). The lock is in the library and
   runs on macOS with `gvusb2-capture --audio-lock resample`, but the gaps in the audio
@@ -266,7 +263,8 @@ driver first (`sudo modprobe -r gvusb2`). One-time udev rule:
   contrast 128, where the user-space core now uses calibrated values per standard.
 - **macOS**: install and test the camera extension with a paid developer team; a Core
   Audio device for the line input; a signed and notarized package.
-- **Packaging**: prebuilt Windows and macOS builds, and CI.
+- **Packaging**: a prebuilt macOS build (Windows has one since 1.0.0), packages for Linux
+  distributions, and CI in this repository.
 
 ## Why this project
 

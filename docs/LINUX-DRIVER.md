@@ -1,7 +1,7 @@
 # gvusb2: Linux native driver, technical description
 
 This describes `src/linux/gvusb2.c` as of 2026-12-03 (DKMS package version 0.1.0,
-declared stable). It is for people maintaining or reviewing the driver. Install and
+declared stable; released as 1.0.0 on 2026-12-29 with only its licence lines changed). It is for people maintaining or reviewing the driver. Install and
 usage are in [INSTALL-LINUX.md](INSTALL-LINUX.md). The wire protocol is in
 [hardware/usb-protocol-notes.md](hardware/usb-protocol-notes.md), and the evidence
 behind each hardware decision is in [../dev-notes/DEV-NOTES.md](../dev-notes/DEV-NOTES.md).
@@ -404,7 +404,7 @@ bridge's control path until a power cycle.
 
 - `src/linux/Kbuild` (`obj-m := gvusb2.o`) and `src/linux/Makefile`
   (`make [KVER=…]` against `/lib/modules/$KVER/build`).
-- `src/linux/dkms.conf`: package `gvusb2`, version `0.1.0`, installed to
+- `src/linux/dkms.conf`: package `gvusb2`, version `1.0.0`, installed to
   `/updates/dkms`, `AUTOINSTALL=yes`.
 - `MODULE_DEVICE_TABLE(usb, …)` gives the alias
   `usb:v04BBp0532d*dc*dsc*dp*ic*isc*ip*in*`, so udev loads the module on plug-in.

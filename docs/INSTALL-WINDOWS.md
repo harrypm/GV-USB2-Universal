@@ -24,7 +24,7 @@ How it works, with measurements: [WINDOWS-DRIVER.md](WINDOWS-DRIVER.md).
 
 1. [Requirements](#requirements)
 2. [Step 1: bind the USB drivers](#step-1-bind-the-usb-drivers)
-3. [Step 2: build](#step-2-build)
+3. [Step 2: download or build](#step-2-download-or-build)
 4. [Step 3: install the capture devices](#step-3-install-the-capture-devices)
 5. [Check that it works](#check-that-it-works)
 6. [Using the GV-USB2](#using-the-gv-usb2)
@@ -40,7 +40,8 @@ How it works, with measurements: [WINDOWS-DRIVER.md](WINDOWS-DRIVER.md).
   work but haven't been tested yet.
 - A **USB 2.0 port on the computer**, not a hub. The stick streams about 21 MB/s.
 - Administrator rights once, for the USB driver step.
-- [MSYS2](https://www.msys2.org/) to build. There is no prebuilt package yet.
+- Nothing else for the [release download](https://github.com/harrypm/GV-USB2-Universal/releases/latest). To build it yourself:
+  [MSYS2](https://www.msys2.org/).
 - **Not** the official I-O DATA driver: it owns the same USB interfaces. Uninstall it
   first.
 
@@ -70,7 +71,17 @@ tested.
 
 The binding belongs to that stick on that USB port. On another port, repeat steps 4 to 6.
 
-## Step 2: build
+## Step 2: download or build
+
+### Download
+
+From the [latest release](https://github.com/harrypm/GV-USB2-Universal/releases/latest), download
+`GV-USB2-Universal-<version>-windows-x64.zip`, right-click it and choose **Extract All**.
+The folder holds `gvusb2-dshow.dll`, `gvusb2-capture.exe`, `install-windows.ps1`, a
+README with these steps, the licences and `SHA256SUMS.txt`. The release page's
+`SHA256SUMS.txt` has the zip's checksum; `Get-FileHash <zip>` in PowerShell shows yours.
+
+### Build it yourself
 
 In an **MSYS2 UCRT64** shell, from the top folder of this repository:
 
@@ -95,7 +106,13 @@ Interface 2 twice and fails with "access denied"
 
 ## Step 3: install the capture devices
 
-In PowerShell, from the top folder of this repository:
+In PowerShell, in the folder extracted from the release zip:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
+```
+
+If you built it yourself, from the top folder of this repository instead:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\windows\install-windows.ps1 -Build build
@@ -111,10 +128,11 @@ then installs to `%ProgramFiles%\GV-USB2-Universal`.
 ## Check that it works
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\windows\install-windows.ps1 -Check
+powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Check
 ```
 
-This changes nothing. It reports the installed files, the registered devices, the chosen
+(In a checkout of this repository: `scripts\windows\install-windows.ps1 -Check`.) This
+changes nothing. It reports the installed files, the registered devices, the chosen
 video input, and the USB driver on Interface 0 and Interface 2, including a driver that
 is bound but could not start.
 
@@ -263,15 +281,18 @@ capture starts.
 
 ## Updating and uninstalling
 
-**Update:** get the newer version of this repository, close every program using the
-GV-USB2, then repeat [Step 2](#step-2-build) and [Step 3](#step-3-install-the-capture-devices).
-The installer replaces the installed files. The USB driver binding from Step 1 stays.
+**Update:** close every program using the GV-USB2, then get the newer version
+([Step 2](#step-2-download-or-build)) and install it
+([Step 3](#step-3-install-the-capture-devices)). The installer replaces the installed
+files. The USB driver binding from Step 1 stays.
 
 **Uninstall:** close every program using the stick, then:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\windows\install-windows.ps1 -Uninstall
+powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Uninstall
 ```
+
+(Or `scripts\windows\install-windows.ps1 -Uninstall` in a checkout.)
 
 Add `-Machine` (elevated) if you installed for all users. This unregisters the devices
 and removes the installed folder. The libusbK / WinUSB binding from Step 1 is separate
@@ -290,7 +311,7 @@ run graph"; the log says why.
 | `no usable driver` | [Step 1](#step-1-bind-the-usb-drivers): libusbK on Interface 0, WinUSB on Interface 2. `-Check` shows which one is missing or failed to start. |
 | `not found (is it plugged in?)` | Plug the stick in. Device Manager should list "I-O DATA GV-USB2". |
 | `device busy` / `access denied` / "I/O error" | Another program has the stick: close it. The stick serves one program at a time, and two Vrecord windows count as two programs. Vrecord names the program holding it in the preview message. |
-| `device busy` with nothing else running | The build linked stock libusb. Build the patched one ([Step 2](#step-2-build)). |
+| `device busy` with nothing else running | A build of your own linked stock libusb. Build the patched one ([Step 2](#build-it-yourself)), or use the release download. |
 | `start audio: ... no usable driver` | Interface 2 still needs a driver. Video works without it. |
 | `the source is 60 Hz (NTSC)` while capturing PAL | Pick 720x480 at 29.97, or the other way round. |
 | `NO SIGNAL on the input` | Wrong input (Composite or S-Video), or no source playing. |

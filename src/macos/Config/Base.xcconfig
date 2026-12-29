@@ -12,7 +12,7 @@ GVUSB2_BUNDLE_ID = io.github.harrypm.gvusb2
 // libusb 1.0 (Homebrew: brew install libusb). Linked statically.
 LIBUSB_PREFIX = /opt/homebrew/opt/libusb
 
-MARKETING_VERSION = 0.2.0
+MARKETING_VERSION = 1.0.0
 CURRENT_PROJECT_VERSION = 1
 
 #include? "Local.xcconfig"

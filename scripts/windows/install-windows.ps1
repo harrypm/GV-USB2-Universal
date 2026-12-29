@@ -14,7 +14,9 @@
   docs/INSTALL-WINDOWS.md).
 
 .PARAMETER Build
-  Folder holding gvusb2-dshow.dll and gvusb2-capture.exe (default: .\build).
+  Folder holding gvusb2-dshow.dll and gvusb2-capture.exe. Default: the folder
+  this script is in when they are next to it (the release download), otherwise
+  .\build.
 
 .PARAMETER Machine
   Install for all users (run from an elevated PowerShell).
@@ -26,10 +28,15 @@
   Only report: files, registration, USB driver binding. Changes nothing.
 
 .EXAMPLE
+  powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
+  In the folder extracted from the release zip.
+
+.EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\windows\install-windows.ps1 -Build build
+  From the top folder of the repository, after building.
 #>
 param(
-    [string]$Build = "build",
+    [string]$Build = "",
     [switch]$Machine,
     [switch]$Uninstall,
     [switch]$Check
@@ -143,9 +150,15 @@ if ($Uninstall) {
     exit 0
 }
 
+if (-not $Build) {
+    # the release zip has the files next to this script; a checkout builds to .\build
+    $Build = if (Test-Path (Join-Path $PSScriptRoot "gvusb2-dshow.dll")) { $PSScriptRoot } else { "build" }
+}
 $src = (Resolve-Path $Build).Path
 foreach ($f in @("gvusb2-dshow.dll", "gvusb2-capture.exe")) {
-    if (-not (Test-Path (Join-Path $src $f))) { throw "missing $f in $src (build first)" }
+    if (-not (Test-Path (Join-Path $src $f))) {
+        throw "missing $f in $src (build first, or run the install-windows.ps1 in the folder extracted from the release zip)"
+    }
 }
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 # copies moved aside by earlier runs: gone once nothing has them loaded
@@ -168,6 +181,8 @@ foreach ($f in @("gvusb2-dshow.dll", "gvusb2-capture.exe")) {
             throw "cannot replace $f in $dest - close every program using the GV-USB2 (Vrecord, ffmpeg, OBS) and rerun. ($_)"
         }
     }
+    # files extracted from a downloaded zip carry the "from the internet" mark
+    Unblock-File -Path $target -ErrorAction SilentlyContinue
 }
 Write-Host "installed to $dest"
 

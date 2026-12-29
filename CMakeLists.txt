@@ -13,7 +13,7 @@
 # statically (libusb, winpthread, libgcc, libstdc++): no MSYS2 DLLs needed.
 
 cmake_minimum_required(VERSION 3.20)
-project(GV-USB2-Universal VERSION 0.2.0 LANGUAGES C CXX)
+project(GV-USB2-Universal VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
